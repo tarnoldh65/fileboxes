@@ -164,6 +164,7 @@ fn FileboxPicker() -> Element {
                 },
             }
         }
+        ImportFolder {}
         if current.is_some() {
             button {
                 title: "Filebox actions",
@@ -188,6 +189,36 @@ fn FileboxPicker() -> Element {
 }
 
 /// A selectable name: click selects, double-click renames, right-click opens the menu.
+const IMPORT_FOLDER: &str = "Import a notebook folder that OneNote keeps open on this computer";
+
+/// Desktop: picks the folder with the system dialog.
+#[cfg(not(target_arch = "wasm32"))]
+#[component]
+fn ImportFolder() -> Element {
+    let state = use_context::<AppState>();
+    rsx! {
+        button { title: IMPORT_FOLDER, onclick: move |_| { spawn(state.import_onenote_folder()); }, "Import OneNote folder" }
+    }
+}
+
+/// Web: the browser's folder picker gives every file in the folder.
+#[cfg(target_arch = "wasm32")]
+#[component]
+fn ImportFolder() -> Element {
+    let state = use_context::<AppState>();
+    rsx! {
+        label { class: "button", title: IMPORT_FOLDER,
+            "Import OneNote folder"
+            input {
+                r#type: "file",
+                directory: true,
+                hidden: true,
+                onchange: move |e| { spawn(state.import_onenote_folder(e.files())); },
+            }
+        }
+    }
+}
+
 #[component]
 fn Tab(target: Target, name: String, selected: bool, onselect: EventHandler) -> Element {
     let mut state = use_context::<AppState>();

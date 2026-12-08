@@ -370,3 +370,39 @@ Success criteria:
 - [ ] Manual: import `Notebook_Export.onepkg` and a `.one` file on desktop and on the web.
       All sections and pages appear, including the Weather image and table, and they
       survive a restart.
+
+### Phase 13 - Import an open OneNote notebook folder
+
+Status: APPROVED 2026-12-07.
+
+A notebook that OneNote desktop keeps open on disk is a folder: `Open Notebook.onetoc2`
+(the table of contents, which sets the section order), one `.one` file per section,
+a subfolder with its own `.onetoc2` per section group, and `OneNote_RecycleBin`. It
+imports as a new filebox named after the folder, with the same mapping as a `.onepkg`.
+The parser already reads this layout, including section groups, and skips the recycle
+bin.
+
+- [x] `onenote` reads a notebook from a list of `(relative path, bytes)` files: an
+      in-memory file system serves them to the parser, which starts from the top-level
+      `.onetoc2`. A folder with no `.onetoc2` gives an error.
+- [x] Desktop: an "Import OneNote folder" button opens a folder picker (as Storage
+      folder does) and reads every file under the chosen folder.
+- [x] Web: an "Import OneNote folder" button uses the browser's folder picker, which
+      gives every file with its path inside the folder.
+- [x] Sections the parser cannot read are skipped, and the import reports how many
+      were skipped instead of failing. The parser only reports this for sections at
+      the top of the notebook; a bad section inside a section group is left out
+      without a count. `.onepkg` imports report skipped sections the same way.
+
+Success criteria:
+- [x] Unit tests (CI): the in-memory file system lists folders and files and reads
+      files by relative path, including in subfolders; a folder without a `.onetoc2`
+      gives an error; the filebox is named after the folder.
+- [x] Local test (ignored in CI) on a notebook folder in the project folder
+      (git-ignored): section, folder, and page names and order match the `.onepkg`
+      import of the same notebook. The test folder is `Notebook_Export`, the
+      extracted package; it has no section group, so section groups are covered by
+      the unit tests and the manual check.
+- [x] Desktop and web builds succeed, and clippy is clean for both.
+- [ ] Manual: import an open notebook folder on desktop and on the web; all sections
+      (and section groups) and pages appear and survive a restart.
