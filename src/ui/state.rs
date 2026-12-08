@@ -13,6 +13,7 @@ use uuid::Uuid;
 use crate::model::{
     Block, Content, Filebox, Folder, Id, Item, Name, Page, Section, find_mut, remove, reorder,
 };
+use crate::onenote;
 use crate::store::{Store, Summary};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -238,19 +239,67 @@ impl AppState {
         ) else {
             return;
         };
-        let store = self.store.peek().clone();
         let name = file.name();
-        let onenote = name.rsplit_once('.').is_some_and(|(_, e)| {
-            crate::onenote::EXTENSIONS.contains(&e.to_ascii_lowercase().as_str())
-        });
-        let imported = if onenote {
-            crate::onenote::import(&*store, &bytes, &name).await
-        } else {
-            crate::archive::import(&*store, &bytes).await
-        };
-        if let Some(fb) = self.report(imported) {
+        let onenote = name
+            .rsplit_once('.')
+            .is_some_and(|(_, e)| onenote::EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()));
+        if onenote {
+            return self.import_onenote(onenote::read(&bytes, &name)).await;
+        }
+        let store = self.store.peek().clone();
+        if let Some(fb) = self.report(crate::archive::import(&*store, &bytes).await) {
             self.refresh().await;
             self.open(fb.id).await;
+        }
+    }
+
+    /// Desktop: adds a filebox from a notebook folder OneNote keeps open on disk.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub async fn import_onenote_folder(self) {
+        let Some(dir) = rfd::AsyncFileDialog::new()
+            .set_title("OneNote notebook folder")
+            .pick_folder()
+            .await
+        else {
+            return;
+        };
+        let notebook = onenote::folder_files(dir.path()).and_then(onenote::read_folder);
+        self.import_onenote(notebook).await;
+    }
+
+    /// Web: adds a filebox from the files of a notebook folder OneNote keeps open on disk.
+    #[cfg(target_arch = "wasm32")]
+    pub async fn import_onenote_folder(mut self, files: Vec<FileData>) {
+        let mut read = Vec::new();
+        for file in files {
+            let Some(bytes) = self.report(
+                file.read_bytes()
+                    .await
+                    .map_err(|e| io::Error::other(e.to_string())),
+            ) else {
+                return;
+            };
+            read.push((file.path().to_string_lossy().into_owned(), bytes.to_vec()));
+        }
+        self.import_onenote(onenote::read_folder(read)).await;
+    }
+
+    /// Adds a filebox from a OneNote notebook and opens it. Sections that could not be
+    /// read are reported.
+    async fn import_onenote(mut self, notebook: io::Result<onenote::Notebook>) {
+        let Some(notebook) = self.report(notebook) else {
+            return;
+        };
+        let skipped = notebook.skipped;
+        let store = self.store.peek().clone();
+        if let Some(fb) = self.report(onenote::import(&*store, notebook).await) {
+            self.refresh().await;
+            self.open(fb.id).await;
+            if skipped > 0 {
+                self.error.set(Some(format!(
+                    "{skipped} OneNote section(s) could not be read and were left out"
+                )));
+            }
         }
     }
 

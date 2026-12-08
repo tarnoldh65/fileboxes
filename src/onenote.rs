@@ -1,9 +1,11 @@
-//! Import of OneNote notebooks (`.onepkg`) and sections (`.one`).
+//! Import of OneNote notebooks (`.onepkg`, or a notebook folder OneNote keeps open on
+//! disk) and sections (`.one`).
 //!
 //! Reading a file produces plain values ([`Entry`] and the types below it); converting
 //! those values into a filebox does not depend on the OneNote parser, so it is tested
 //! with hand-built values.
 
+use std::collections::{BTreeSet, HashMap};
 use std::io::{self, Read};
 
 use onenote_parser::contents::{
@@ -355,80 +357,178 @@ pub async fn save(store: &impl Store, converted: Converted) -> io::Result<Filebo
     Ok(filebox)
 }
 
-/// Imports a `.onepkg` or `.one` file into the store as a new filebox.
-pub async fn import(store: &impl Store, bytes: &[u8], file_name: &str) -> io::Result<Filebox> {
-    let entries = read(bytes, file_name)?;
-    let notebook = file_name
-        .rsplit_once('.')
-        .map_or(file_name, |(stem, _)| stem);
-    save(store, convert(notebook, entries)).await
+/// A notebook read from OneNote files.
+pub struct Notebook {
+    pub name: String,
+    pub entries: Vec<Entry>,
+    /// Sections the parser could not read; they are left out of `entries`.
+    pub skipped: usize,
+}
+
+/// Stores a notebook as a new filebox.
+pub async fn import(store: &impl Store, notebook: Notebook) -> io::Result<Filebox> {
+    save(store, convert(&notebook.name, notebook.entries)).await
 }
 
 // ---- Reading OneNote files ----
 
-/// Serves the one file being imported to the parser. A package is unpacked in memory,
-/// so nothing else is ever read.
-#[derive(Clone, Copy)]
-struct OneFile<'a>(&'a [u8]);
+/// Files by path; paths use `/`.
+type Files = HashMap<TypedPathBuf, Vec<u8>>;
 
-fn unsupported() -> io::Error {
-    io::Error::new(
-        io::ErrorKind::Unsupported,
-        "only the imported file is readable",
-    )
+/// Serves files held in memory to the parser.
+#[derive(Clone, Copy)]
+struct MemoryFs<'a>(&'a Files);
+
+fn read_only() -> io::Error {
+    io::Error::new(io::ErrorKind::Unsupported, "OneNote files are read-only")
 }
 
-impl FileSystem for OneFile<'_> {
-    fn is_directory(&self, _: TypedPath) -> io::Result<bool> {
-        Ok(false)
+impl FileSystem for MemoryFs<'_> {
+    fn is_directory(&self, path: TypedPath) -> io::Result<bool> {
+        Ok(self
+            .0
+            .keys()
+            .any(|f| f.to_path() != path && f.starts_with(path.as_bytes())))
     }
 
-    fn read_dir(&self, _: TypedPath) -> io::Result<Vec<TypedPathBuf>> {
-        Ok(Vec::new())
+    fn read_dir(&self, path: TypedPath) -> io::Result<Vec<TypedPathBuf>> {
+        let mut children = BTreeSet::new();
+        for file in self.0.keys() {
+            if let Ok(rest) = file.strip_prefix(path.as_bytes())
+                && let Some(first) = rest.components().next()
+            {
+                children.insert(path.join(first.as_bytes()));
+            }
+        }
+        Ok(children.into_iter().collect())
     }
 
-    fn read_file(&self, _: TypedPath) -> io::Result<Vec<u8>> {
-        Ok(self.0.to_vec())
+    fn read_file(&self, path: TypedPath) -> io::Result<Vec<u8>> {
+        self.0.get(&path.to_path_buf()).cloned().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("{} not found", path.to_string_lossy()),
+            )
+        })
     }
 
     fn write_file(&self, _: TypedPath, _: &[u8]) -> io::Result<()> {
-        Err(unsupported())
+        Err(read_only())
     }
 
     fn stream_to_file(&self, _: TypedPath, _: &mut dyn Read) -> io::Result<()> {
-        Err(unsupported())
+        Err(read_only())
     }
 
     fn make_dir(&self, _: TypedPath) -> io::Result<()> {
-        Err(unsupported())
+        Err(read_only())
     }
 
     fn canonicalize(&self, path: TypedPath) -> io::Result<TypedPathBuf> {
         Ok(path.to_path_buf())
     }
 
-    fn exists(&self, _: TypedPath) -> io::Result<bool> {
-        Ok(false)
+    fn exists(&self, path: TypedPath) -> io::Result<bool> {
+        Ok(self.0.contains_key(&path.to_path_buf()) || self.is_directory(path)?)
     }
 }
 
-/// Reads the sections and pages of a `.onepkg` notebook or a `.one` section.
-pub fn read(bytes: &[u8], file_name: &str) -> io::Result<Vec<Entry>> {
-    let extension = file_name
+fn unreadable(e: onenote_parser::errors::Error) -> io::Error {
+    io::Error::other(format!("not a readable OneNote file: {e}"))
+}
+
+fn notebook(name: &str, entries: &[SectionEntry], skipped: usize) -> io::Result<Notebook> {
+    Ok(Notebook {
+        name: name.into(),
+        entries: entries.iter().map(entry).collect::<io::Result<_>>()?,
+        skipped,
+    })
+}
+
+/// Reads a `.onepkg` notebook or a `.one` section, named after the file.
+pub fn read(bytes: &[u8], file_name: &str) -> io::Result<Notebook> {
+    let (stem, extension) = file_name
         .rsplit_once('.')
-        .map(|(_, e)| e.to_ascii_lowercase());
-    let path = TypedPath::derive(file_name);
-    let parser = Parser::new_with_fs(OneFile(bytes));
-    let parsed = match extension.as_deref() {
-        Some("onepkg") => parser.parse_package(path).map(|n| n.entries().to_vec()),
-        Some("one") => parser
-            .parse_section_buffer(bytes, path)
-            .map(|s| vec![SectionEntry::Section(s)]),
+        .map_or((file_name, String::new()), |(s, e)| {
+            (s, e.to_ascii_lowercase())
+        });
+    let path = TypedPathBuf::from_unix(file_name);
+    let files = Files::from([(path.clone(), bytes.to_vec())]);
+    let parser = Parser::new_with_fs(MemoryFs(&files));
+    let (entries, skipped) = match extension.as_str() {
+        "onepkg" => parser
+            .parse_package(path.to_path())
+            .map(|n| (n.entries().to_vec(), n.report().warnings().len())),
+        "one" => parser
+            .parse_section_buffer(bytes, path.to_path())
+            .map(|s| (vec![SectionEntry::Section(s)], 0)),
         _ => return Err(io::Error::other("not a OneNote file")),
-    };
-    let entries =
-        parsed.map_err(|e| io::Error::other(format!("not a readable OneNote file: {e}")))?;
-    entries.iter().map(entry).collect()
+    }
+    .map_err(unreadable)?;
+    notebook(stem, &entries, skipped)
+}
+
+/// The notebook's table of contents (the `.onetoc2` nearest the top; section groups
+/// have their own further down) and the name of the folder holding it.
+fn table_of_contents(files: &Files) -> io::Result<(&TypedPathBuf, String)> {
+    let toc = files
+        .keys()
+        .filter(|p| {
+            p.extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case(b"onetoc2"))
+        })
+        .min_by_key(|p| p.components().count())
+        .ok_or_else(|| {
+            io::Error::other("the folder has no OneNote table of contents (.onetoc2)")
+        })?;
+    let folder = toc.parent();
+    let name = folder
+        .as_ref()
+        .and_then(|p| p.file_name())
+        .map_or("OneNote".into(), |n| {
+            String::from_utf8_lossy(n).into_owned()
+        });
+    Ok((toc, name))
+}
+
+/// Reads a notebook folder that OneNote keeps open on disk, named after the folder.
+/// `files` holds every file in it, with paths that start with the folder's name, such
+/// as `Notes/Open Notebook.onetoc2`.
+pub fn read_folder(files: Vec<(String, Vec<u8>)>) -> io::Result<Notebook> {
+    let files: Files = files
+        .into_iter()
+        .map(|(path, bytes)| (TypedPathBuf::from_unix(path.replace('\\', "/")), bytes))
+        .collect();
+    let (toc, name) = table_of_contents(&files)?;
+    let parsed = Parser::new_with_fs(MemoryFs(&files))
+        .parse_notebook(toc.to_path())
+        .map_err(unreadable)?;
+    notebook(&name, parsed.entries(), parsed.report().warnings().len())
+}
+
+/// Desktop: every file under `dir`, with paths that start with the folder's name.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn folder_files(dir: &std::path::Path) -> io::Result<Vec<(String, Vec<u8>)>> {
+    let base = dir.parent().unwrap_or(dir);
+    let mut files = Vec::new();
+    let mut dirs = vec![dir.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                dirs.push(path);
+                continue;
+            }
+            let relative: Vec<String> = path
+                .strip_prefix(base)
+                .expect("files are under the folder")
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            files.push((relative.join("/"), std::fs::read(&path)?));
+        }
+    }
+    Ok(files)
 }
 
 fn entry(entry: &SectionEntry) -> io::Result<Entry> {

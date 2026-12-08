@@ -323,12 +323,109 @@ fn importing_twice_gives_two_fileboxes() {
     assert_eq!(block_on(store.list()).unwrap().len(), 2);
 }
 
+/// A notebook folder with a section group, as OneNote lays it out.
+fn notebook_files() -> Files {
+    [
+        "N/Open Notebook.onetoc2",
+        "N/A.one",
+        "N/G/Open Notebook.onetoc2",
+        "N/G/B.one",
+    ]
+    .into_iter()
+    .map(|p| (TypedPathBuf::from_unix(p), p.as_bytes().to_vec()))
+    .collect()
+}
+
+fn path(p: &str) -> TypedPathBuf {
+    TypedPathBuf::from_unix(p)
+}
+
+#[test]
+fn memory_fs_serves_files_and_folders() {
+    let files = notebook_files();
+    let fs = MemoryFs(&files);
+    assert!(fs.is_directory(path("N").to_path()).unwrap());
+    assert!(fs.is_directory(path("N/G").to_path()).unwrap());
+    assert!(!fs.is_directory(path("N/A.one").to_path()).unwrap());
+    assert_eq!(
+        fs.read_dir(path("N").to_path()).unwrap(),
+        [
+            path("N/A.one"),
+            path("N/G"),
+            path("N/Open Notebook.onetoc2")
+        ]
+    );
+    assert_eq!(
+        fs.read_file(path("N/G/B.one").to_path()).unwrap(),
+        b"N/G/B.one"
+    );
+    assert!(fs.read_file(path("N/C.one").to_path()).is_err());
+    assert!(fs.exists(path("N/G").to_path()).unwrap());
+    assert!(!fs.exists(path("N/C.one").to_path()).unwrap());
+}
+
+#[test]
+fn the_top_table_of_contents_names_the_notebook() {
+    let files = notebook_files();
+    let (toc, name) = table_of_contents(&files).unwrap();
+    assert_eq!(
+        (toc, name.as_str()),
+        (&path("N/Open Notebook.onetoc2"), "N")
+    );
+
+    let root = Files::from([(path("Open Notebook.onetoc2"), Vec::new())]);
+    assert_eq!(table_of_contents(&root).unwrap().1, "OneNote");
+}
+
+#[test]
+fn folders_without_a_readable_table_of_contents_are_errors() {
+    let file = |p: &str| (p.to_string(), b"not onenote".to_vec());
+    assert!(read_folder(vec![file("N/A.one")]).is_err());
+    assert!(read_folder(vec![file("N/Open Notebook.onetoc2"), file("N/A.one")]).is_err());
+}
+
+#[test]
+fn folder_files_reads_every_file_under_the_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let notebook = dir.path().join("N");
+    std::fs::create_dir_all(notebook.join("G")).unwrap();
+    std::fs::write(notebook.join("A.one"), b"a").unwrap();
+    std::fs::write(notebook.join("G").join("B.one"), b"b").unwrap();
+    let mut files = folder_files(&notebook).unwrap();
+    files.sort();
+    assert_eq!(
+        files,
+        [
+            ("N/A.one".to_string(), b"a".to_vec()),
+            ("N/G/B.one".to_string(), b"b".to_vec()),
+        ]
+    );
+}
+
 // Local tests on OneNote files that stay out of the repo. Put the files in the
 // project folder and run `cargo test -- --ignored`.
 
+fn local_path(name: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(name)
+}
+
 fn local(name: &str) -> Vec<u8> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
-    std::fs::read(path).expect("OneNote file in the project folder")
+    std::fs::read(local_path(name)).expect("OneNote file in the project folder")
+}
+
+/// Each page as Markdown, with attachment ids (new on every conversion) blanked.
+fn markdown(converted: &Converted) -> Vec<String> {
+    converted
+        .filebox
+        .pages()
+        .map(|p| {
+            let mut md = crate::markdown::to_markdown(&p.blocks);
+            for (id, _) in &converted.attachments {
+                md = md.replace(&id.to_string(), "<id>");
+            }
+            md
+        })
+        .collect()
 }
 
 fn check_weather(converted: &Converted) {
@@ -369,11 +466,16 @@ fn check_weather(converted: &Converted) {
     assert!(bytes.starts_with(b"\x89PNG"));
 }
 
+fn converted(notebook: Notebook) -> Converted {
+    assert_eq!(notebook.skipped, 0);
+    convert(&notebook.name, notebook.entries)
+}
+
 #[test]
 #[ignore = "needs Notebook_Export.onepkg in the project folder"]
 fn local_notebook_converts() {
-    let entries = read(&local("Notebook_Export.onepkg"), "Notebook_Export.onepkg").unwrap();
-    let converted = convert("Notebook_Export", entries);
+    let package = read(&local("Notebook_Export.onepkg"), "Notebook_Export.onepkg").unwrap();
+    let converted = converted(package);
     let fb = &converted.filebox;
     assert_eq!(fb.sections.len(), 1);
     assert_eq!(fb.sections[0].name.as_str(), "Notebook_Export");
@@ -395,12 +497,20 @@ fn local_notebook_converts() {
 #[test]
 #[ignore = "needs Weather.one in the project folder"]
 fn local_section_converts() {
-    let converted = convert(
-        "Weather",
-        read(&local("Weather.one"), "Weather.one").unwrap(),
-    );
+    let converted = converted(read(&local("Weather.one"), "Weather.one").unwrap());
     assert_eq!(converted.filebox.sections.len(), 1);
     check_weather(&converted);
+}
+
+#[test]
+#[ignore = "needs Notebook_Export.onepkg and its Notebook_Export folder in the project folder"]
+fn local_folder_matches_the_package() {
+    let files = folder_files(&local_path("Notebook_Export")).unwrap();
+    let folder = converted(read_folder(files).unwrap());
+    let package =
+        converted(read(&local("Notebook_Export.onepkg"), "Notebook_Export.onepkg").unwrap());
+    assert_eq!(paths(&folder.filebox), paths(&package.filebox));
+    assert_eq!(markdown(&folder), markdown(&package));
 }
 
 #[test]
@@ -408,17 +518,17 @@ fn local_section_converts() {
 fn local_notebook_imports_into_a_store() {
     let dir = tempfile::tempdir().unwrap();
     let store = FsStore::open(dir.path()).unwrap();
-    let bytes = local("Notebook_Export.onepkg");
-    let fb = block_on(import(&store, &bytes, "Notebook_Export.onepkg")).unwrap();
+    let package = read(&local("Notebook_Export.onepkg"), "Notebook_Export.onepkg").unwrap();
+    let fb = block_on(import(&store, package)).unwrap();
     // A restart reads the pages back from Markdown; they must say the same thing.
     let loaded = block_on(FsStore::open(dir.path()).unwrap().load(fb.id)).unwrap();
-    let markdown = |fb: &Filebox| -> Vec<String> {
+    let pages = |fb: &Filebox| -> Vec<String> {
         fb.pages()
             .map(|p| crate::markdown::to_markdown(&p.blocks))
             .collect()
     };
     assert_eq!(paths(&loaded), paths(&fb));
-    assert_eq!(markdown(&loaded), markdown(&fb));
+    assert_eq!(pages(&loaded), pages(&fb));
     for attachment in fb.attachments() {
         assert!(block_on(store.get_attachment(fb.id, attachment)).is_ok());
     }
