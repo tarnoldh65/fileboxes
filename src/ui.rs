@@ -1,5 +1,6 @@
 mod blocks;
 mod files;
+pub mod menu;
 mod state;
 
 use dioxus::prelude::*;
@@ -15,7 +16,10 @@ pub fn App() -> Element {
     state::use_autosave(state);
     use_future(move || state.start());
     #[cfg(feature = "desktop")]
-    save_on_close(state);
+    {
+        save_on_close(state);
+        menu::use_menu_bar(state);
+    }
     rsx! {
         document::Title { "Fileboxes" }
         document::Stylesheet { href: MAIN_CSS }
@@ -50,6 +54,7 @@ fn Shell() -> Element {
 
     rsx! {
         header { class: "topbar",
+            menu::FileboxMenu {}
             FileboxPicker {}
             nav { class: "sections",
                 if let Some(fb) = filebox.as_ref() {
@@ -116,7 +121,7 @@ fn Shell() -> Element {
                 if let Some(page) = page {
                     blocks::PageView { key: "{page.id}", page: page.clone() }
                 } else if filebox.is_none() {
-                    p { class: "hint", "Create a filebox with + to get started." }
+                    p { class: "hint", "Choose New in the Filebox menu to get started." }
                 }
             }
         }
@@ -127,7 +132,7 @@ fn Shell() -> Element {
 
 #[component]
 fn FileboxPicker() -> Element {
-    let mut state = use_context::<AppState>();
+    let state = use_context::<AppState>();
     let current = state.filebox.read().as_ref().map(|fb| fb.id);
     let renaming = *state.renaming.read() == Some(Target::Filebox);
 
@@ -148,72 +153,6 @@ fn FileboxPicker() -> Element {
                 for b in state.boxes.read().iter() {
                     option { key: "{b.id}", value: "{b.id}", selected: current == Some(b.id), "{b.name}" }
                 }
-            }
-        }
-        button { class: "add", title: "New filebox", onclick: move |_| { spawn(state.new_filebox()); }, "+" }
-        label { class: "button", title: "Import a .filebox file, a OneNote notebook (.onepkg), or a OneNote section (.one)",
-            "Import"
-            input {
-                r#type: "file",
-                accept: ".filebox,.onepkg,.one",
-                hidden: true,
-                onchange: move |e| {
-                    for file in e.files() {
-                        spawn(state.import_filebox(file));
-                    }
-                },
-            }
-        }
-        ImportFolder {}
-        if current.is_some() {
-            button {
-                title: "Filebox actions",
-                onclick: move |e| {
-                    let p = e.client_coordinates();
-                    state.menu.set(Some(Menu { target: Target::Filebox, x: p.x, y: p.y }));
-                },
-                "..."
-            }
-        }
-        if cfg!(not(target_arch = "wasm32")) {
-            button {
-                title: "Choose where fileboxes are stored",
-                onclick: move |_| {
-                    #[cfg(not(target_arch = "wasm32"))]
-                    spawn(state.choose_folder());
-                },
-                "Storage folder"
-            }
-        }
-    }
-}
-
-/// A selectable name: click selects, double-click renames, right-click opens the menu.
-const IMPORT_FOLDER: &str = "Import a notebook folder that OneNote keeps open on this computer";
-
-/// Desktop: picks the folder with the system dialog.
-#[cfg(not(target_arch = "wasm32"))]
-#[component]
-fn ImportFolder() -> Element {
-    let state = use_context::<AppState>();
-    rsx! {
-        button { title: IMPORT_FOLDER, onclick: move |_| { spawn(state.import_onenote_folder()); }, "Import OneNote folder" }
-    }
-}
-
-/// Web: the browser's folder picker gives every file in the folder.
-#[cfg(target_arch = "wasm32")]
-#[component]
-fn ImportFolder() -> Element {
-    let state = use_context::<AppState>();
-    rsx! {
-        label { class: "button", title: IMPORT_FOLDER,
-            "Import OneNote folder"
-            input {
-                r#type: "file",
-                directory: true,
-                hidden: true,
-                onchange: move |e| { spawn(state.import_onenote_folder(e.files())); },
             }
         }
     }
@@ -291,15 +230,6 @@ fn ContextMenu() -> Element {
                     state.deleting.set(Some(target));
                 },
                 "Delete"
-            }
-            if target == Target::Filebox {
-                button {
-                    onclick: move |_| {
-                        state.menu.set(None);
-                        spawn(state.export_filebox());
-                    },
-                    "Export"
-                }
             }
         }
     }
@@ -547,5 +477,17 @@ mod tests {
         assert_eq!(html.matches("<svg").count(), 10);
         assert_eq!(html.matches("aria-expanded=\"false\"").count(), 2);
         assert!(!html.contains("class=\"swatch\""));
+    }
+
+    #[test]
+    fn top_bar_has_no_filebox_buttons() {
+        let html = render(sample(), Selection::default());
+        let start = html.find("<header").unwrap();
+        let header = &html[start..html.find("</header>").unwrap()];
+        // The section tabs and the new-section button are all that is left.
+        assert_eq!(header.matches("<select").count(), 1);
+        assert_eq!(header.matches("<button").count(), 3);
+        assert!(header.contains("title=\"New section\""));
+        assert!(!header.contains("<input"));
     }
 }
