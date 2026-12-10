@@ -319,7 +319,8 @@ runs, links, the image, and the 5x5 table. It also builds for the web.
 | Table | Table block, with formatted cells |
 | Image | Image block. The attachment holds the image; its alt text becomes the caption |
 | Attached file | File block. The attachment holds the file |
-| Ink, highlight color, page position and size | Not imported |
+| Highlight color | The same highlight in the text block (added in Phase 14) |
+| Ink, page position and size | Not imported |
 
 Empty paragraphs are dropped (paragraphs are already separated). Leading spaces are
 kept, so indented lines keep their indent. Text that only looks like code (for example,
@@ -406,3 +407,33 @@ Success criteria:
 - [x] Desktop and web builds succeed, and clippy is clean for both.
 - [ ] Manual: import an open notebook folder on desktop and on the web; all sections
       (and section groups) and pages appear and survive a restart.
+
+## Toolbar
+
+### Phase 14 - Better formatting toolbar
+
+Status: APPROVED 2026-12-09.
+
+Toolbar order: **B** *I* U S | A+ A- | text color, highlight | left, center, right |
+bullets, numbers | link. Icons are inline SVG, so there is no new library, and every
+button keeps its tooltip.
+
+- [x] Icons replace the words for alignment, lists, and link. B, I, and U stay letters.
+- [x] Increase and decrease font size icons replace Small, Normal, Large, and Huge. Each
+      click moves the selection one step through the browser's seven sizes.
+- [x] Strikethrough button. The saved Markdown already keeps it.
+- [x] Text color dropdown: one button opens the six existing colors.
+- [x] Highlight dropdown: yellow, green, blue, pink, and None. The sanitizer now keeps
+      `background-color`, which it strips today.
+- [x] OneNote imports keep highlighting (Phase 12 dropped it).
+- [x] Dropdowns keep the text selection, and close after a choice or a click elsewhere.
+
+Success criteria:
+- [x] Unit tests: highlight and strikethrough survive sanitizing and the page -> Markdown
+      -> page round trip, in text and in table cells; other style properties are still
+      stripped.
+- [x] SSR test: the toolbar has every button with its tooltip, icons instead of words,
+      and both dropdowns start closed.
+- [x] Desktop and web builds succeed, and clippy is clean for both.
+- [ ] Manual, desktop and web: every button works on selected text in a text block and in
+      a table cell; a dropdown does not lose the selection; formatting survives a restart.

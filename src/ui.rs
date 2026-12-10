@@ -521,4 +521,31 @@ mod tests {
         assert!(!html.contains("contenteditable"));
         assert!(!html.contains("class=\"toolbar\""));
     }
+
+    #[test]
+    fn toolbar_has_icons_and_closed_dropdowns() {
+        let html = render(sample(), Selection::default());
+        for title in [
+            "Bold",
+            "Italic",
+            "Underline",
+            "Strikethrough",
+            "Increase font size",
+            "Decrease font size",
+            "Text color",
+            "Highlight",
+            "Align left",
+            "Align center",
+            "Align right",
+            "Bulleted list",
+            "Numbered list",
+            "Link",
+        ] {
+            let button = format!("title=\"{title}\"");
+            assert_eq!(html.matches(&button).count(), 1, "{title}");
+        }
+        assert_eq!(html.matches("<svg").count(), 10);
+        assert_eq!(html.matches("aria-expanded=\"false\"").count(), 2);
+        assert!(!html.contains("class=\"swatch\""));
+    }
 }

@@ -143,6 +143,10 @@ fn every_run_format_becomes_html() {
             ..run(" red")
         },
         Run {
+            highlight: Some([255, 255, 0]),
+            ..run(" lit")
+        },
+        Run {
             size: Some(16.0),
             ..run(" big")
         },
@@ -156,6 +160,7 @@ fn every_run_format_becomes_html() {
         html(&blocks[0]),
         "<p><b>bold</b><i> italic</i><u> under</u><s> struck</s>\
          <span style=\"color:#c00000\"> red</span>\
+         <span style=\"background-color:#ffff00\"> lit</span>\
          <span style=\"font-size:16pt\"> big</span> normal &lt;&amp;&gt;</p>"
     );
 }

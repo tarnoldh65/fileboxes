@@ -41,8 +41,14 @@ button { font: inherit; cursor: pointer; }
 .toolbar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 2px; align-items: center; padding: 4px 0; margin-bottom: 8px; background: #fff; border-bottom: 1px solid #ddd; }
 .toolbar button { border: 1px solid transparent; background: none; padding: 2px 7px; }
 .toolbar button:hover { border-color: #bbb; background: #f4f4f4; }
+.toolbar svg { display: block; }
+.toolbar > button, .dropdown > button { display: flex; align-items: center; gap: 2px; min-height: 28px; }
+.dropdown { position: relative; }
+.dropdown .menu { position: absolute; top: 100%; left: 0; }
+.dropdown .menu button { display: flex; align-items: center; gap: 8px; padding: 4px 14px 4px 8px; }
+.color-icon { border-bottom: 3px solid; }
 .sep { width: 1px; height: 18px; margin: 0 4px; background: #ccc; }
-.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 2px; vertical-align: middle; }
+.swatch { display: inline-block; width: 14px; height: 14px; border: 1px solid #bbb; border-radius: 2px; }
 
 .blocks { display: flex; flex-wrap: wrap; gap: 12px; }
 .block { position: relative; width: 100%; padding: 4px; border: 1px solid transparent; border-radius: 3px; }

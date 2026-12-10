@@ -94,7 +94,9 @@ fn exec(command: &str, arg: &str, css: bool) -> String {
     )
 }
 
-const COLORS: [(&str, &str); 6] = [
+type Colors = [(&'static str, &'static str)];
+
+const TEXT_COLORS: &Colors = &[
     ("Black", "#222222"),
     ("Red", "#c00000"),
     ("Orange", "#d06000"),
@@ -102,6 +104,54 @@ const COLORS: [(&str, &str); 6] = [
     ("Blue", "#0050c0"),
     ("Purple", "#8000a0"),
 ];
+
+const HIGHLIGHTS: &Colors = &[
+    ("Yellow", "#fff176"),
+    ("Green", "#b9f6ca"),
+    ("Blue", "#b3e5fc"),
+    ("Pink", "#f8bbd0"),
+    ("None", "transparent"),
+];
+
+/// Builds a script that moves the selection's font size by `step` through the
+/// browser's sizes, 1 to 7.
+fn resize(step: i8) -> String {
+    format!(
+        "const size = (Number(document.queryCommandValue('fontSize')) || 3) + {step}; \
+         document.execCommand('styleWithCSS', false, true); \
+         document.execCommand('fontSize', false, Math.min(7, Math.max(1, size)));"
+    )
+}
+
+const LARGER: &str = "M3 19 9 5l6 14M5 14.5h8M16 8h6M19 5v6";
+const SMALLER: &str = "M3 19 9 5l6 14M5 14.5h8M16 8h6";
+const TEXT_COLOR: &str = "M6 18 12 4l6 14M8 13.5h8";
+const HIGHLIGHT: &str =
+    "m9 11-6 6v3h9l3-3M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4";
+const LEFT: &str = "M4 5h16M4 10h10M4 15h16M4 20h10";
+const CENTER: &str = "M4 5h16M7 10h10M4 15h16M7 20h10";
+const RIGHT: &str = "M4 5h16M10 10h10M4 15h16M10 20h10";
+const BULLETS: &str = "M9 6h12M9 12h12M9 18h12M3.5 6h1M3.5 12h1M3.5 18h1";
+const NUMBERS: &str = "M10 6h11M10 12h11M10 18h11M4 4h1v5M4 9h2M6 20H4c0-1 2-2 2-3s-1-1.5-2-1";
+const LINK: &str = "M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.8 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.8-1.7";
+
+/// A line icon drawn from SVG path data on a 24 by 24 grid.
+#[component]
+fn Icon(d: &'static str) -> Element {
+    rsx! {
+        svg {
+            width: "18",
+            height: "18",
+            view_box: "0 0 24 24",
+            fill: "none",
+            stroke: "currentColor",
+            stroke_width: "2",
+            stroke_linecap: "round",
+            stroke_linejoin: "round",
+            path { d }
+        }
+    }
+}
 
 /// Formatting buttons for whichever text block has the cursor.
 #[component]
@@ -114,25 +164,57 @@ fn Toolbar() -> Element {
             Cmd { title: "Bold", script: exec("bold", "", false), b { "B" } }
             Cmd { title: "Italic", script: exec("italic", "", false), i { "I" } }
             Cmd { title: "Underline", script: exec("underline", "", false), u { "U" } }
+            Cmd { title: "Strikethrough", script: exec("strikeThrough", "", false), s { "S" } }
             span { class: "sep" }
-            Cmd { title: "Small text", script: exec("fontSize", "2", true), "Small" }
-            Cmd { title: "Normal text", script: exec("fontSize", "3", true), "Normal" }
-            Cmd { title: "Large text", script: exec("fontSize", "5", true), "Large" }
-            Cmd { title: "Huge text", script: exec("fontSize", "6", true), "Huge" }
+            Cmd { title: "Increase font size", script: resize(1), Icon { d: LARGER } }
+            Cmd { title: "Decrease font size", script: resize(-1), Icon { d: SMALLER } }
             span { class: "sep" }
-            for (name, color) in COLORS {
-                Cmd { title: name, script: exec("foreColor", color, true),
-                    span { class: "swatch", style: "background: {color};" }
+            ColorMenu { title: "Text color", command: "foreColor", colors: TEXT_COLORS, bar: "#c00000", d: TEXT_COLOR }
+            ColorMenu { title: "Highlight", command: "hiliteColor", colors: HIGHLIGHTS, bar: "#fff176", d: HIGHLIGHT }
+            span { class: "sep" }
+            Cmd { title: "Align left", script: exec("justifyLeft", "", true), Icon { d: LEFT } }
+            Cmd { title: "Align center", script: exec("justifyCenter", "", true), Icon { d: CENTER } }
+            Cmd { title: "Align right", script: exec("justifyRight", "", true), Icon { d: RIGHT } }
+            span { class: "sep" }
+            Cmd { title: "Bulleted list", script: exec("insertUnorderedList", "", false), Icon { d: BULLETS } }
+            Cmd { title: "Numbered list", script: exec("insertOrderedList", "", false), Icon { d: NUMBERS } }
+            Cmd { title: "Link", script: link, Icon { d: LINK } }
+        }
+    }
+}
+
+/// A toolbar dropdown that applies a color. Like `Cmd`, every mouse down cancels the
+/// default so the text block keeps its selection.
+#[component]
+fn ColorMenu(
+    title: &'static str,
+    command: &'static str,
+    colors: &'static Colors,
+    bar: &'static str,
+    d: &'static str,
+) -> Element {
+    let mut open = use_signal(|| false);
+    rsx! {
+        div { class: "dropdown", onmousedown: move |e| e.prevent_default(),
+            button { title, "aria-expanded": "{open}", onmousedown: move |_| open.toggle(),
+                span { class: "color-icon", style: "border-color: {bar};", Icon { d } }
+                "▾"
+            }
+            if open() {
+                div { class: "overlay", onmousedown: move |_| open.set(false) }
+                div { class: "menu",
+                    for (name, color) in colors.iter().copied() {
+                        button {
+                            onmousedown: move |_| {
+                                open.set(false);
+                                document::eval(&exec(command, color, true));
+                            },
+                            span { class: "swatch", style: "background: {color};" }
+                            "{name}"
+                        }
+                    }
                 }
             }
-            span { class: "sep" }
-            Cmd { title: "Align left", script: exec("justifyLeft", "", true), "Left" }
-            Cmd { title: "Align center", script: exec("justifyCenter", "", true), "Center" }
-            Cmd { title: "Align right", script: exec("justifyRight", "", true), "Right" }
-            span { class: "sep" }
-            Cmd { title: "Bulleted list", script: exec("insertUnorderedList", "", false), "Bullets" }
-            Cmd { title: "Numbered list", script: exec("insertOrderedList", "", false), "Numbers" }
-            Cmd { title: "Link", script: link, "Link" }
         }
     }
 }
@@ -390,6 +472,12 @@ mod tests {
     #[test]
     fn image_url_is_base64_data_url() {
         assert_eq!(image_url(b"GIF8"), "data:image/gif;base64,R0lGOA==");
+    }
+
+    #[test]
+    fn resize_steps_the_font_size() {
+        assert!(resize(1).contains("|| 3) + 1;"));
+        assert!(resize(-1).contains("|| 3) + -1;"));
     }
 
     #[test]

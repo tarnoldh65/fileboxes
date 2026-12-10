@@ -292,8 +292,9 @@ mod tests {
         let (image, file) = (Uuid::new_v4(), Uuid::new_v4());
         let mut table = Table::default();
         table.add_column();
-        table.set(0, 0, "Name");
+        table.set(0, 0, "<strike>Name</strike>");
         table.set(0, 1, "<b>Notes</b>");
+        table.set(0, 2, "<span style=\"background-color:#fff176\">lit</span>");
         table.set(1, 0, "<span style=\"color:#c00000\">red</span> a|b");
         table.set(1, 1, "<ul><li>one</li><li>two</li></ul>");
         table.set(1, 2, "first<br>second");
@@ -306,6 +307,8 @@ mod tests {
                 "<p><b>Bold</b> <i>italic</i> <u>under</u> \
                  <span style=\"font-size:x-large\">big</span> \
                  <span style=\"color:#0050c0\">blue</span> \
+                 <strike>struck</strike> \
+                 <span style=\"background-color:#fff176\">lit</span> \
                  <a href=\"https://example.com\">link</a></p>\
                  <div style=\"text-align:center\">centered <b>bold</b></div>\
                  <ul><li>bullet</li></ul><ol><li>number</li></ol>\
@@ -336,7 +339,7 @@ mod tests {
             "- bullet",
             "1. number",
             "\n\nline two\n",
-            "| Name | **Notes** |  |\n| --- | --- | --- |\n",
+            "| <strike>Name</strike> | **Notes** | <span style=\"background-color:#fff176\">lit</span> |\n| --- | --- | --- |\n",
             "| <span style=\"color:#c00000\">red</span> a\\|b | <ul><li>one</li><li>two</li></ul> | first<br>second |",
             "![A \\[caption\\]](../attachments/",
             "[report.pdf](../attachments/",
@@ -362,6 +365,8 @@ mod tests {
             "<u>under</u>",
             "<span style=\"font-size:x-large\">big</span>",
             "<span style=\"color:#0050c0\">blue</span>",
+            "<strike>struck</strike>",
+            "<span style=\"background-color:#fff176\">lit</span>",
             "<a href=\"https://example.com\">link</a>",
             "<div style=\"text-align:center\">centered <b>bold</b></div>",
             "<ul>\n<li>bullet</li>\n</ul>",
@@ -374,7 +379,14 @@ mod tests {
         let Content::Table(table) = &back[1].content else {
             panic!("not a table");
         };
-        assert_eq!(table.cells[0], ["Name", "<strong>Notes</strong>", ""]);
+        assert_eq!(
+            table.cells[0],
+            [
+                "<strike>Name</strike>",
+                "<strong>Notes</strong>",
+                "<span style=\"background-color:#fff176\">lit</span>",
+            ]
+        );
         assert_eq!(
             table.cells[1],
             [
