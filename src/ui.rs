@@ -6,7 +6,7 @@ mod state;
 use dioxus::prelude::*;
 
 use crate::model::Item;
-use state::{AppState, Menu, Target, resolve};
+use state::{AppState, Menu, NEW_FILEBOX, NEW_FOLDER, NEW_PAGE, NEW_SECTION, Target, resolve};
 
 const MAIN_CSS: Asset = asset!("/assets/main.css");
 
@@ -179,13 +179,18 @@ fn Tab(target: Target, name: String, selected: bool, onselect: EventHandler) -> 
     }
 }
 
+/// Edits a name. An item not named yet starts empty, with its default name greyed out;
+/// leaving it empty keeps the default.
 #[component]
 fn RenameInput(target: Target, name: String) -> Element {
     let mut state = use_context::<AppState>();
-    let mut value = use_signal(|| name);
+    let unnamed = [NEW_FILEBOX, NEW_SECTION, NEW_FOLDER, NEW_PAGE].contains(&name.as_str());
+    let placeholder = name.clone();
+    let mut value = use_signal(|| if unnamed { String::new() } else { name });
     rsx! {
         input {
             class: "rename",
+            placeholder,
             value: "{value}",
             onmounted: move |e| async move {
                 _ = e.set_focus(true).await;
@@ -293,6 +298,7 @@ mod tests {
         filebox: Filebox,
         selection: Selection,
         markdown: bool,
+        renaming: Option<Target>,
     }
 
     #[allow(non_snake_case)]
@@ -316,6 +322,8 @@ mod tests {
             filebox.set(Some(props.filebox.clone()));
             let mut markdown = state.markdown;
             markdown.set(props.markdown);
+            let mut renaming = state.renaming;
+            renaming.set(props.renaming);
             state
         });
         rsx! { Shell {} }
@@ -332,6 +340,21 @@ mod tests {
                 filebox,
                 selection,
                 markdown,
+                renaming: None,
+            },
+        );
+        dom.rebuild_in_place();
+        dioxus_ssr::render(&dom)
+    }
+
+    fn render_renaming(filebox: Filebox, target: Target) -> String {
+        let mut dom = VirtualDom::new_with_props(
+            Root,
+            RootProps {
+                filebox,
+                selection: Selection::default(),
+                markdown: false,
+                renaming: Some(target),
             },
         );
         dom.rebuild_in_place();
@@ -489,5 +512,19 @@ mod tests {
         assert_eq!(header.matches("<button").count(), 3);
         assert!(header.contains("title=\"New section\""));
         assert!(!header.contains("<input"));
+    }
+
+    #[test]
+    fn new_items_are_named_from_empty_and_named_ones_keep_their_name() {
+        let mut fb = sample();
+        let named = Target::Item(Item::Section(fb.sections[0].id));
+        let html = render_renaming(fb.clone(), named);
+        assert!(html.contains("placeholder=\"Projects\" value=\"Projects\""));
+
+        for new in [NEW_FILEBOX, NEW_SECTION, NEW_FOLDER, NEW_PAGE] {
+            fb.sections[0].name = name(new);
+            let html = render_renaming(fb.clone(), named);
+            assert!(html.contains(&format!("placeholder=\"{new}\" value=\"\"")));
+        }
     }
 }

@@ -33,6 +33,12 @@ pub fn open_store() -> AppStore {
     crate::store::opfs::OpfsStore::new("fileboxes")
 }
 
+/// The names new items start with, until the user names them.
+pub const NEW_FILEBOX: &str = "New filebox";
+pub const NEW_SECTION: &str = "New section";
+pub const NEW_FOLDER: &str = "New folder";
+pub const NEW_PAGE: &str = "New page";
+
 /// What a rename, menu, or delete applies to.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Target {
@@ -204,7 +210,7 @@ impl AppState {
 
     pub async fn new_filebox(mut self) {
         self.flush().await;
-        let fb = Filebox::new(name("New filebox"));
+        let fb = Filebox::new(name(NEW_FILEBOX));
         let store = self.store.peek().clone();
         self.report(store.save(&fb).await);
         self.filebox.set(Some(fb));
@@ -387,7 +393,7 @@ impl AppState {
     }
 
     pub fn add_section(&mut self) {
-        let section = Section::new(name("New section"));
+        let section = Section::new(name(NEW_SECTION));
         let id = section.id;
         self.edit(|fb| fb.sections.push(section));
         self.select(|s| s.section = Some(id));
@@ -398,7 +404,7 @@ impl AppState {
         let Some(section) = self.current().section else {
             return;
         };
-        let folder = Folder::new(name("New folder"));
+        let folder = Folder::new(name(NEW_FOLDER));
         let id = folder.id;
         self.edit(|fb| {
             find_mut(&mut fb.sections, section)
@@ -491,7 +497,7 @@ impl AppState {
         else {
             return;
         };
-        let page = Page::new(name("New page"));
+        let page = Page::new(name(NEW_PAGE));
         let id = page.id;
         self.edit(|fb| {
             let section = find_mut(&mut fb.sections, section).expect("current section exists");
