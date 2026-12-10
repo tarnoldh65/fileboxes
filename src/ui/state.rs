@@ -230,24 +230,42 @@ impl AppState {
         }
     }
 
-    /// Adds a filebox from a `.filebox` archive or a OneNote file and opens it.
-    pub async fn import_filebox(mut self, file: FileData) {
-        let Some(bytes) = self.report(
-            file.read_bytes()
-                .await
-                .map_err(|e| io::Error::other(e.to_string())),
-        ) else {
+    /// Desktop: asks for a `.filebox` archive or a OneNote file to import.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub async fn import_filebox(mut self) {
+        let mut extensions = vec![crate::archive::EXTENSION];
+        extensions.extend(onenote::EXTENSIONS);
+        let Some(file) = rfd::AsyncFileDialog::new()
+            .add_filter("Fileboxes and OneNote files", &extensions)
+            .pick_file()
+            .await
+        else {
             return;
         };
-        let name = file.name();
+        if let Some(bytes) = self.report(std::fs::read(file.path())) {
+            self.import(&file.file_name(), &bytes).await;
+        }
+    }
+
+    /// Web: imports a chosen `.filebox` archive or OneNote file.
+    #[cfg(target_arch = "wasm32")]
+    pub async fn import_filebox(mut self, file: FileData) {
+        let bytes = file.read_bytes().await;
+        if let Some(bytes) = self.report(bytes.map_err(|e| io::Error::other(e.to_string()))) {
+            self.import(&file.name(), &bytes).await;
+        }
+    }
+
+    /// Adds a filebox from a `.filebox` archive or a OneNote file and opens it.
+    async fn import(mut self, name: &str, bytes: &[u8]) {
         let onenote = name
             .rsplit_once('.')
             .is_some_and(|(_, e)| onenote::EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()));
         if onenote {
-            return self.import_onenote(onenote::read(&bytes, &name)).await;
+            return self.import_onenote(onenote::read(bytes, name)).await;
         }
         let store = self.store.peek().clone();
-        if let Some(fb) = self.report(crate::archive::import(&*store, &bytes).await) {
+        if let Some(fb) = self.report(crate::archive::import(&*store, bytes).await) {
             self.refresh().await;
             self.open(fb.id).await;
         }

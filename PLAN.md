@@ -437,3 +437,39 @@ Success criteria:
 - [x] Desktop and web builds succeed, and clippy is clean for both.
 - [ ] Manual, desktop and web: every button works on selected text in a text block and in
       a table cell; a dropdown does not lose the selection; formatting survives a restart.
+
+### Phase 15 - Filebox menu
+
+Status: APPROVED.
+
+A Filebox menu replaces the filebox buttons in the top bar, which keeps only the filebox
+dropdown, the section tabs, and their `+`.
+
+| Menu item | Desktop | Web |
+| --- | --- | --- |
+| New, Rename, Export, Delete | Yes | Yes |
+| Import... (`.filebox`, `.onepkg`, `.one`) | Yes | Yes |
+| Import OneNote Folder... | Yes | Yes |
+| Storage Folder... | Yes | No (as today) |
+
+- [x] Desktop: Filebox is a native menu to the left of Window. Dioxus cannot add to its
+      default menu bar, so the app builds the whole bar, with Window, Edit, and (in
+      development) Help unchanged.
+- [x] Web: there is no native menu bar, so a Filebox dropdown sits to the left of the
+      filebox dropdown.
+- [x] Desktop import uses the system file dialog, since a native menu cannot hold the
+      browser's file input.
+- [x] Rename, Export, and Delete do nothing when no filebox is open. Delete still asks for
+      confirmation.
+- [x] The top bar's filebox buttons and the filebox `...` menu are removed. Right-click
+      menus on sections, folders, and pages stay.
+
+Success criteria:
+- [x] SSR test: the top bar has the filebox dropdown, section tabs, and new-section `+`,
+      and none of the old filebox buttons.
+- [x] Unit test: every menu item maps to its action.
+- [x] Browser check: each web menu item works, and the menu closes after a choice or a
+      click elsewhere.
+- [x] Desktop and web builds succeed, and clippy is clean for both.
+- [ ] Manual, desktop: Filebox is left of Window, every item works, and the Window and Edit
+      menus still work.
