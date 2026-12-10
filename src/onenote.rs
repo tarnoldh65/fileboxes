@@ -103,6 +103,7 @@ pub struct Run {
     pub underline: bool,
     pub strike: bool,
     pub color: Option<[u8; 3]>,
+    pub highlight: Option<[u8; 3]>,
     /// Font size in points.
     pub size: Option<f32>,
     pub link: Option<String>,
@@ -321,6 +322,8 @@ fn run_html(run: &Run, first: bool, last: bool) -> String {
     let style: Vec<String> = [
         run.color
             .map(|[r, g, b]| format!("color:#{r:02x}{g:02x}{b:02x}")),
+        run.highlight
+            .map(|[r, g, b]| format!("background-color:#{r:02x}{g:02x}{b:02x}")),
         run.size
             .filter(|&s| s != DEFAULT_SIZE)
             .map(|s| format!("font-size:{s}pt")),
@@ -684,6 +687,7 @@ fn paragraph(text: &RichText) -> Paragraph {
                 underline: s.underline(),
                 strike: s.strikethrough(),
                 color: color(s.font_color()),
+                highlight: color(s.highlight()),
                 size: s
                     .font_size()
                     .map(|half_points| f32::from(half_points) / 2.0),

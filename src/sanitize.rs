@@ -1,26 +1,27 @@
 //! Rich-text HTML sanitizing.
 
 /// The style properties the editor's toolbar produces.
-const STYLES: [&str; 3] = ["color", "font-size", "text-align"];
+const STYLES: [&str; 4] = ["color", "background-color", "font-size", "text-align"];
 
 /// Keeps only supported properties, in compact `property:value` form. `None` drops the
-/// attribute when nothing is left.
+/// attribute when nothing is left. A transparent background (a removed highlight) shows
+/// nothing, so it is dropped.
 fn filter_style(style: &str) -> Option<String> {
     let kept: Vec<String> = style
         .split(';')
         .filter_map(|declaration| {
             let (property, value) = declaration.split_once(':')?;
             let property = property.trim().to_ascii_lowercase();
-            STYLES
-                .contains(&property.as_str())
-                .then(|| format!("{property}:{}", value.trim()))
+            let value = value.trim();
+            (STYLES.contains(&property.as_str()) && value != "transparent")
+                .then(|| format!("{property}:{value}"))
         })
         .collect();
     (!kept.is_empty()).then(|| kept.join(";"))
 }
 
-/// Keeps formatting markup (bold, italic, underline, lists, links, and the color, size,
-/// and alignment styles the editor produces) and strips scripts, event handlers, and
+/// Keeps formatting markup (bold, italic, underline, lists, links, and the color,
+/// highlight, size, and alignment styles the editor produces) and strips scripts, event handlers, and
 /// unsafe URLs.
 pub fn sanitize(html: &str) -> String {
     ammonia::Builder::default()
@@ -53,6 +54,8 @@ mod tests {
             "<b>bold</b>",
             "<i>italic</i>",
             "<u>underline</u>",
+            "<s>struck</s>",
+            "<strike>struck</strike>",
             "<ul><li>one</li></ul>",
             "<ol><li>one</li></ol>",
             "<p>para<br></p>",
@@ -75,6 +78,14 @@ mod tests {
             (
                 "<span style=\"font-size: x-large;\">big</span>",
                 "<span style=\"font-size:x-large\">big</span>",
+            ),
+            (
+                "<span style=\"background-color: rgb(255, 241, 118);\">lit</span>",
+                "<span style=\"background-color:rgb(255, 241, 118)\">lit</span>",
+            ),
+            (
+                "<span style=\"background-color: transparent;\">unlit</span>",
+                "<span>unlit</span>",
             ),
         ] {
             assert_eq!(sanitize(html), expected);
