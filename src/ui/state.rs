@@ -10,6 +10,7 @@ use dioxus::prelude::*;
 use futures_timer::Delay;
 use uuid::Uuid;
 
+use super::display::Mode;
 use crate::copy::{self, Place};
 use crate::model::{
     Block, Content, Filebox, Folder, Id, Item, Name, Page, Section, find_mut, remove, reorder,
@@ -96,6 +97,7 @@ pub struct AppState {
     pub saving: Signal<HashSet<Id>>,
     /// Pages show their Markdown source instead of the block editor.
     pub markdown: Signal<bool>,
+    pub mode: Signal<Mode>,
 }
 
 fn name(s: &str) -> Name {
@@ -117,6 +119,7 @@ impl AppState {
             error: Signal::new(None),
             saving: Signal::new(HashSet::new()),
             markdown: Signal::new(false),
+            mode: Signal::new(Mode::System),
         }
     }
 
