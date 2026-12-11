@@ -493,11 +493,16 @@ mod tests {
             "Bulleted list",
             "Numbered list",
             "Link",
+            "Add text",
+            "Add table",
+            "Add image",
+            "Add file",
+            "Add code",
         ] {
             let button = format!("title=\"{title}\"");
             assert_eq!(html.matches(&button).count(), 1, "{title}");
         }
-        assert_eq!(html.matches("<svg").count(), 10);
+        assert_eq!(html.matches("<svg").count(), 15);
         assert_eq!(html.matches("aria-expanded=\"false\"").count(), 2);
         assert!(!html.contains("class=\"swatch\""));
     }
