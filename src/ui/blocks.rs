@@ -32,36 +32,6 @@ pub fn PageView(page: Page) -> Element {
                     BlockView { key: "{block.id}", block }
                 }
             }
-            div { class: "add-blocks",
-                button { onclick: move |_| state.add_block(Content::Text { html: String::new() }), "+ Text" }
-                button { onclick: move |_| state.add_block(Content::Table(Table::default())), "+ Table" }
-                label { class: "button",
-                    "+ Image"
-                    input {
-                        r#type: "file",
-                        accept: "image/*",
-                        hidden: true,
-                        onchange: move |e| {
-                            for file in e.files() {
-                                spawn(state.add_attachment(file, true));
-                            }
-                        },
-                    }
-                }
-                label { class: "button",
-                    "+ File"
-                    input {
-                        r#type: "file",
-                        hidden: true,
-                        onchange: move |e| {
-                            for file in e.files() {
-                                spawn(state.add_attachment(file, false));
-                            }
-                        },
-                    }
-                }
-                button { onclick: move |_| state.add_block(Content::Code { text: String::new() }), "+ Code" }
-            }
         }
     }
 }
@@ -134,6 +104,11 @@ const RIGHT: &str = "M4 5h16M10 10h10M4 15h16M10 20h10";
 const BULLETS: &str = "M9 6h12M9 12h12M9 18h12M3.5 6h1M3.5 12h1M3.5 18h1";
 const NUMBERS: &str = "M10 6h11M10 12h11M10 18h11M4 4h1v5M4 9h2M6 20H4c0-1 2-2 2-3s-1-1.5-2-1";
 const LINK: &str = "M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.8 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.8-1.7";
+const TEXT: &str = "M5 8V5h14v3M12 5v14M9 19h6";
+const TABLE: &str = "M3 5h18v14H3zM3 10h18M3 14.5h18M12 5v14";
+const IMAGE: &str = "M3 4h18v16H3zM3 17l5-5 4 4 3-3 6 5M15.5 8.5h.01";
+const FILE: &str = "M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h6";
+const CODE: &str = "m8 6-6 6 6 6M16 6l6 6-6 6";
 
 /// A line icon drawn from SVG path data on a 24 by 24 grid.
 #[component]
@@ -153,9 +128,11 @@ fn Icon(d: &'static str) -> Element {
     }
 }
 
-/// Formatting buttons for whichever text block has the cursor.
+/// Formatting buttons for whichever text block has the cursor, then buttons that add a
+/// block to the page.
 #[component]
 fn Toolbar() -> Element {
+    let mut state = use_context::<AppState>();
     let link = "const url = prompt('Link URL'); \
                 if (url) { document.execCommand('styleWithCSS', false, false); \
                 document.execCommand('createLink', false, url); }";
@@ -179,6 +156,47 @@ fn Toolbar() -> Element {
             Cmd { title: "Bulleted list", script: exec("insertUnorderedList", "", false), Icon { d: BULLETS } }
             Cmd { title: "Numbered list", script: exec("insertOrderedList", "", false), Icon { d: NUMBERS } }
             Cmd { title: "Link", script: link, Icon { d: LINK } }
+            span { class: "sep" }
+            button {
+                title: "Add text",
+                onclick: move |_| state.add_block(Content::Text { html: String::new() }),
+                Icon { d: TEXT }
+            }
+            button {
+                title: "Add table",
+                onclick: move |_| state.add_block(Content::Table(Table::default())),
+                Icon { d: TABLE }
+            }
+            label { title: "Add image",
+                Icon { d: IMAGE }
+                input {
+                    r#type: "file",
+                    accept: "image/*",
+                    hidden: true,
+                    onchange: move |e| {
+                        for file in e.files() {
+                            spawn(state.add_attachment(file, true));
+                        }
+                    },
+                }
+            }
+            label { title: "Add file",
+                Icon { d: FILE }
+                input {
+                    r#type: "file",
+                    hidden: true,
+                    onchange: move |e| {
+                        for file in e.files() {
+                            spawn(state.add_attachment(file, false));
+                        }
+                    },
+                }
+            }
+            button {
+                title: "Add code",
+                onclick: move |_| state.add_block(Content::Code { text: String::new() }),
+                Icon { d: CODE }
+            }
         }
     }
 }

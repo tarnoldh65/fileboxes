@@ -432,8 +432,13 @@ impl AppState {
         });
     }
 
+    /// Adds a block to the end of the page and, once it is drawn, scrolls to it.
     pub fn add_block(&mut self, content: Content) {
         self.edit_page(|p| p.blocks.push(Block::new(content)));
+        document::eval(
+            "setTimeout(() => document.querySelector('.blocks > :last-child')\
+             ?.scrollIntoView({ block: 'nearest' }), 100);",
+        );
     }
 
     pub fn delete_block(&mut self, id: Id) {
