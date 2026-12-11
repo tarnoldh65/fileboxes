@@ -552,3 +552,33 @@ Success criteria:
       find the copies with their images.
 - [x] Desktop and web builds succeed, and clippy is clean for both.
 - [ ] Manual, desktop and web: copy your own pages, folders, and sections.
+
+## Display
+
+### Phase 18 - Light, dark, and system display modes
+
+Status: APPROVED.
+
+A View menu with Light, Dark, and System, the current one checked. System follows the
+computer's setting, as it changes, and is the default.
+
+- [x] Desktop: View is a native menu between Filebox and Window. Web: a View dropdown next
+      to Filebox.
+- [x] The choice is remembered on each device, for all fileboxes.
+- [x] Everything in the window has a dark look: tabs, pages, toolbar, tables, code,
+      menus, dialogs, and search results. On desktop, the title bar too. The Windows menu
+      bar keeps the Windows look.
+- [x] Colored text stays readable in dark mode: it is shown lighter, keeping its hue, and
+      highlighted text is shown dark on its highlight. This is only how it is drawn; the
+      saved page does not change.
+- [x] Images keep their own colors.
+
+Success criteria:
+- [x] Unit test: each View item maps to its mode.
+- [x] Browser check, light and dark: plain text, all six text colors, and text on all four
+      highlights reach a contrast of at least 4.5 to 1 in dark mode; System follows a
+      change of the computer's setting; the choice survives a reload; pages are saved the
+      same in both modes.
+- [x] Desktop check: the View menu switches modes and the choice survives a restart.
+- [x] Desktop and web builds succeed, and clippy is clean for both.
+- [ ] Manual, desktop and web: look through your own pages in both modes.

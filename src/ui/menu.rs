@@ -1,7 +1,9 @@
-//! The Filebox menu: part of the native menu bar on desktop, a dropdown on the web.
+//! The Filebox and View menus: in the native menu bar on desktop, dropdowns on the web.
 
 use dioxus::prelude::*;
 
+#[cfg(any(feature = "desktop", target_arch = "wasm32"))]
+use super::display::{self, MODES};
 use super::state::{AppState, Target};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -50,17 +52,40 @@ pub fn run(mut state: AppState, action: Action) {
     }
 }
 
+#[cfg(feature = "desktop")]
+thread_local! {
+    /// Desktop: the View menu's items, in the order of `MODES`.
+    static VIEW: std::cell::RefCell<Vec<dioxus::desktop::muda::CheckMenuItem>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Desktop: checks one View item and unchecks the others.
+#[cfg(feature = "desktop")]
+pub fn check(current: display::Mode) {
+    VIEW.with_borrow(|items| {
+        for (item, (_, mode)) in items.iter().zip(MODES) {
+            item.set_checked(mode == current);
+        }
+    });
+}
+
 /// Desktop: the whole menu bar. Dioxus cannot add to its default one, so this repeats
-/// its Window, Edit, and Help menus after Filebox.
+/// its Window, Edit, and Help menus after Filebox and View.
 #[cfg(feature = "desktop")]
 pub fn menu_bar() -> dioxus::desktop::muda::Menu {
-    use dioxus::desktop::muda::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+    use dioxus::desktop::muda::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 
     let filebox = Submenu::new("Filebox", true);
     for (label, _) in ITEMS {
         filebox
             .append(&MenuItem::with_id(*label, label, true, None))
             .expect("menu items can be added");
+    }
+    let view = Submenu::new("View", true);
+    for (label, _) in MODES {
+        let item = CheckMenuItem::with_id(label, label, true, false, None);
+        view.append(&item).expect("menu items can be added");
+        VIEW.with_borrow_mut(|items| items.push(item));
     }
     let window = Submenu::with_items(
         "Window",
@@ -94,7 +119,7 @@ pub fn menu_bar() -> dioxus::desktop::muda::Menu {
         ],
     )
     .expect("menu items can be added");
-    let menu = Menu::with_items(&[&filebox, &window, &edit]).expect("menus can be added");
+    let menu = Menu::with_items(&[&filebox, &view, &window, &edit]).expect("menus can be added");
     if cfg!(debug_assertions) {
         // Dioxus handles these two by id.
         let help = Submenu::with_items(
@@ -121,21 +146,77 @@ pub fn menu_bar() -> dioxus::desktop::muda::Menu {
     menu
 }
 
-/// Desktop: runs the Filebox item picked in the menu bar.
+/// Desktop: runs the Filebox or View item picked in the menu bar.
 #[cfg(feature = "desktop")]
 pub fn use_menu_bar(state: AppState) {
     dioxus::desktop::use_muda_event_handler(move |event| {
         if let Some((_, action)) = ITEMS.iter().find(|(label, _)| event.id() == label) {
             run(state, *action);
         }
+        if let Some(mode) = display::mode(&event.id().0) {
+            display::choose(state, mode);
+            // Clicking a checked item unchecks it, even when the mode stays the same.
+            check(mode);
+        }
     });
 }
 
-/// Desktop: the menu is in the menu bar instead.
+/// Desktop: the menus are in the menu bar instead.
 #[cfg(not(target_arch = "wasm32"))]
 #[component]
 pub fn FileboxMenu() -> Element {
     rsx! {}
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[component]
+pub fn ViewMenu() -> Element {
+    rsx! {}
+}
+
+/// Web: a menu that calls `onpick` with the position of the item picked.
+#[cfg(target_arch = "wasm32")]
+#[component]
+fn Dropdown(label: &'static str, items: Vec<String>, onpick: EventHandler<usize>) -> Element {
+    let mut open = use_signal(|| false);
+    rsx! {
+        div { class: "dropdown",
+            button { "aria-expanded": "{open}", onclick: move |_| open.toggle(), "{label} ▾" }
+            if open() {
+                div { class: "overlay", onclick: move |_| open.set(false) }
+                div { class: "menu",
+                    for (i, item) in items.into_iter().enumerate() {
+                        button {
+                            onclick: move |_| {
+                                open.set(false);
+                                onpick.call(i);
+                            },
+                            "{item}"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Web: the View menu, with the current mode checked.
+#[cfg(target_arch = "wasm32")]
+#[component]
+pub fn ViewMenu() -> Element {
+    let state = use_context::<AppState>();
+    let current = (state.mode)();
+    let items = MODES.map(|(label, mode)| {
+        let mark = if mode == current { "✓" } else { "\u{2003}" };
+        format!("{mark} {label}")
+    });
+    rsx! {
+        Dropdown {
+            label: "View",
+            items: items.to_vec(),
+            onpick: move |i: usize| display::choose(state, MODES[i].1),
+        }
+    }
 }
 
 /// Web: opens one of the file pickers. Clearing it first lets the same file be picked
@@ -147,48 +228,35 @@ fn pick(id: &str) {
     ));
 }
 
-/// Web: a dropdown. The file pickers stay outside it, so closing it does not remove them
-/// before a file is chosen.
+/// Web: the Filebox menu. The file pickers stay outside the dropdown, so closing it does
+/// not remove them before a file is chosen.
 #[cfg(target_arch = "wasm32")]
 #[component]
 pub fn FileboxMenu() -> Element {
     let state = use_context::<AppState>();
-    let mut open = use_signal(|| false);
     rsx! {
-        div { class: "dropdown",
-            button { "aria-expanded": "{open}", onclick: move |_| open.toggle(), "Filebox ▾" }
-            if open() {
-                div { class: "overlay", onclick: move |_| open.set(false) }
-                div { class: "menu",
-                    for (label, action) in ITEMS.iter().copied() {
-                        button {
-                            onclick: move |_| {
-                                open.set(false);
-                                run(state, action);
-                            },
-                            "{label}"
-                        }
-                    }
+        Dropdown {
+            label: "Filebox",
+            items: ITEMS.iter().map(|(label, _)| label.to_string()).collect::<Vec<_>>(),
+            onpick: move |i: usize| run(state, ITEMS[i].1),
+        }
+        input {
+            id: "import-file",
+            r#type: "file",
+            accept: ".filebox,.onepkg,.one",
+            hidden: true,
+            onchange: move |e| {
+                for file in e.files() {
+                    spawn(state.import_filebox(file));
                 }
-            }
-            input {
-                id: "import-file",
-                r#type: "file",
-                accept: ".filebox,.onepkg,.one",
-                hidden: true,
-                onchange: move |e| {
-                    for file in e.files() {
-                        spawn(state.import_filebox(file));
-                    }
-                },
-            }
-            input {
-                id: "import-folder",
-                r#type: "file",
-                directory: true,
-                hidden: true,
-                onchange: move |e| { spawn(state.import_onenote_folder(e.files())); },
-            }
+            },
+        }
+        input {
+            id: "import-folder",
+            r#type: "file",
+            directory: true,
+            hidden: true,
+            onchange: move |e| { spawn(state.import_onenote_folder(e.files())); },
         }
     }
 }

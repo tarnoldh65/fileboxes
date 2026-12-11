@@ -1,5 +1,6 @@
 mod blocks;
 mod copy;
+pub mod display;
 mod files;
 pub mod menu;
 mod search;
@@ -17,6 +18,7 @@ pub fn App() -> Element {
     let state = use_context_provider(|| AppState::new(state::open_store()));
     state::use_autosave(state);
     use_future(move || state.start());
+    display::use_display(state);
     #[cfg(feature = "desktop")]
     {
         save_on_close(state);
@@ -57,6 +59,7 @@ fn Shell() -> Element {
     rsx! {
         header { class: "topbar",
             menu::FileboxMenu {}
+            menu::ViewMenu {}
             FileboxPicker {}
             nav { class: "sections",
                 if let Some(fb) = filebox.as_ref() {
