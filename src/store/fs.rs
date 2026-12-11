@@ -76,10 +76,18 @@ impl Store for FsStore {
         let dir = self.dir(id);
         let mut filebox: Filebox = serde_json::from_slice(&fs::read(dir.join(FILEBOX_FILE))?)?;
         for page in filebox.pages_mut() {
-            // Pages without a file are from before Markdown storage and keep their blocks.
-            if let Ok(md) = fs::read_to_string(dir.join(PAGES_DIR).join(page_file(page.id))) {
-                page.blocks = from_markdown(&md);
-                self.written.set(id, page.id, md);
+            match fs::read_to_string(dir.join(PAGES_DIR).join(page_file(page.id))) {
+                Ok(md) => {
+                    page.blocks = from_markdown(&md);
+                    self.written.set(id, page.id, md);
+                }
+                // Pages without a file are from before Markdown storage and keep their
+                // blocks.
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                // Loading the page as empty would let the next save erase it.
+                Err(e) => {
+                    return Err(io::Error::other(format!("cannot read {}: {e}", page.title)));
+                }
             }
         }
         Ok(filebox)

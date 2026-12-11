@@ -14,6 +14,7 @@ use crate::model::{
     Block, Content, Filebox, Folder, Id, Item, Name, Page, Section, find_mut, remove, reorder,
 };
 use crate::onenote;
+use crate::search::{self, Hit};
 use crate::store::{Store, Summary};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -205,6 +206,39 @@ impl AppState {
         if let Some(fb) = self.report(store.load(id).await) {
             self.renaming.set(None);
             self.filebox.set(Some(fb));
+        }
+    }
+
+    /// The pages in every filebox that contain `phrase`, or `None` for an empty phrase.
+    pub async fn search(mut self, phrase: String) -> Option<Vec<Hit>> {
+        if phrase.trim().is_empty() {
+            return None;
+        }
+        self.flush().await;
+        let store = self.store.peek().clone();
+        let (hits, errors) = self.report(search::search(&*store, &phrase).await)?;
+        if !errors.is_empty() {
+            self.error.set(Some(errors.join("; ")));
+        }
+        Some(hits)
+    }
+
+    /// Opens the page of a search result.
+    pub async fn go_to(mut self, hit: Hit) {
+        self.open(hit.filebox).await;
+        if self
+            .filebox
+            .peek()
+            .as_ref()
+            .is_some_and(|fb| fb.id == hit.filebox)
+        {
+            self.select(|s| {
+                *s = Selection {
+                    section: Some(hit.section),
+                    folder: Some(hit.folder),
+                    page: Some(hit.page),
+                }
+            });
         }
     }
 

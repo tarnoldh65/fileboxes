@@ -1,6 +1,7 @@
 mod blocks;
 mod files;
 pub mod menu;
+mod search;
 mod state;
 
 use dioxus::prelude::*;
@@ -76,6 +77,7 @@ fn Shell() -> Element {
             if let Some(error) = state.error.read().as_ref() {
                 span { class: "error", title: "Dismiss", onclick: move |_| state.error.set(None), "{error}" }
             }
+            search::Search {}
         }
         main { class: "body",
             nav { class: "folders",
@@ -118,8 +120,9 @@ fn Shell() -> Element {
                 }
             }
             article { class: "page",
-                if let Some(page) = page {
-                    blocks::PageView { key: "{page.id}", page: page.clone() }
+                if let (Some(fb), Some(page)) = (filebox.as_ref(), page) {
+                    // Copies of a filebox have the same page ids.
+                    blocks::PageView { key: "{fb.id}{page.id}", page: page.clone() }
                 } else if filebox.is_none() {
                     p { class: "hint", "Choose New in the Filebox menu to get started." }
                 }
@@ -512,11 +515,12 @@ mod tests {
         let html = render(sample(), Selection::default());
         let start = html.find("<header").unwrap();
         let header = &html[start..html.find("</header>").unwrap()];
-        // The section tabs and the new-section button are all that is left.
+        // The section tabs, the new-section button, and search are all that is left.
         assert_eq!(header.matches("<select").count(), 1);
         assert_eq!(header.matches("<button").count(), 3);
         assert!(header.contains("title=\"New section\""));
-        assert!(!header.contains("<input"));
+        assert_eq!(header.matches("<input").count(), 1);
+        assert!(header.contains("placeholder=\"Search all fileboxes\""));
     }
 
     #[test]

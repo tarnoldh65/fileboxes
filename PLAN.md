@@ -473,3 +473,40 @@ Success criteria:
 - [x] Desktop and web builds succeed, and clippy is clean for both.
 - [ ] Manual, desktop: Filebox is left of Window, every item works, and the Window and Edit
       menus still work.
+
+## Search
+
+### Phase 16 - Search all fileboxes
+
+Status: APPROVED 2026-12-10.
+
+A search box at the right end of the top bar. Pressing Enter lists the matching pages in
+every filebox; clicking a result opens that page. No new library and no stored index:
+each search reads the saved fileboxes, so results are never out of date.
+
+- [x] Matches the typed word or phrase exactly as typed, ignoring case. It also matches
+      inside words, so `plan` finds `planning`.
+- [x] Searches page titles, text, tables, code, image captions, and attached file names.
+      It does not look inside attached files.
+- [x] A phrase matches even when part of it is bold, colored, or linked, but not across
+      separate paragraphs or table cells.
+- [x] One result per matching page: `Filebox > Section > Folder > Page`, and the text
+      around the first match with the match highlighted. Says so when nothing matches.
+- [x] Clicking a result saves the current filebox, then opens the result's filebox,
+      section, folder, and page, and closes the list. Escape or a click elsewhere also
+      closes it.
+- [x] A filebox that cannot be read shows an error, and the rest are still searched.
+- [x] Found while testing: on desktop, a page file that could not be read loaded as an
+      empty page, which the next save wrote over it. Opening that filebox now fails with
+      an error instead.
+
+Success criteria:
+- [x] Unit tests: matches ignore case; every kind of content is found; a phrase is found
+      across formatting but not across paragraphs or cells; HTML tags and style names are
+      never matched; `&`, `<`, and accented letters work; a page with several matches gives
+      one result; long text is cut around the match.
+- [x] Unit test: searching two stored fileboxes finds pages in both, with the right paths.
+- [x] Browser check: a result in another filebox opens the right page; edits made just
+      before searching are found; no match, Escape, and clicking elsewhere work.
+- [x] Desktop and web builds succeed, and clippy is clean for both.
+- [ ] Manual, desktop and web: search your own fileboxes and open some results.
