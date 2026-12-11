@@ -36,6 +36,13 @@ button { font: inherit; cursor: pointer; }
 .menu button:hover { background: #eee; }
 .dialog { position: fixed; z-index: 11; top: 30%; left: 50%; transform: translateX(-50%); background: #fff; padding: 16px 20px; border-radius: 4px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3); }
 .dialog button { margin-right: 8px; }
+.search { position: relative; }
+.search input { font: inherit; width: 200px; }
+.results { position: absolute; top: 100%; right: 0; width: min(520px, 90vw); max-height: 70vh; overflow-y: auto; }
+.results button { flex-shrink: 0; white-space: normal; overflow-wrap: anywhere; border-bottom: 1px solid #eee; }
+.results .hint { padding: 8px 16px; }
+.results .path { font-weight: 600; }
+
 .danger { background: #c33; color: #fff; border: 1px solid #a22; }
 
 .toolbar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 2px; align-items: center; padding: 4px 0; margin-bottom: 8px; background: #fff; border-bottom: 1px solid #ddd; }
