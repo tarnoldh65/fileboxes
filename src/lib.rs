@@ -1,4 +1,5 @@
 pub mod archive;
+pub mod copy;
 pub mod markdown;
 pub mod model;
 pub mod onenote;
