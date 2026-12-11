@@ -97,6 +97,7 @@ fn Shell() -> Element {
                     button { class: "add", title: "New folder", onclick: move |_| state.add_folder(), "+" }
                 }
             }
+            Resizer { column: "folders" }
             div { class: "pages-panel",
                 ul { class: "pages",
                     if let Some(folder) = folder {
@@ -119,6 +120,7 @@ fn Shell() -> Element {
                     button { class: "add", title: "New page", onclick: move |_| state.add_page(), "+" }
                 }
             }
+            Resizer { column: "pages-panel" }
             article { class: "page",
                 if let (Some(fb), Some(page)) = (filebox.as_ref(), page) {
                     // Copies of a filebox have the same page ids.
@@ -130,6 +132,47 @@ fn Shell() -> Element {
         }
         ContextMenu {}
         ConfirmDelete {}
+    }
+}
+
+/// The edge of a column, dragged to resize it. The width is a CSS variable, kept in the
+/// browser's storage so it outlasts a restart. The dragging runs in the page itself:
+/// on desktop, sending each mouse move to Rust and back would lag.
+#[component]
+fn Resizer(column: &'static str) -> Element {
+    let width = format!("--{column}-width");
+    let restore = format!(
+        "const width = localStorage.getItem('{width}'); \
+         if (width) document.documentElement.style.setProperty('{width}', width);"
+    );
+    let drag = format!(
+        "const column = document.querySelector('.{column}'); \
+         const move = e => {{ \
+             if (!e.buttons) return stop(); \
+             const left = column.getBoundingClientRect().left; \
+             const max = window.innerWidth * 0.4; \
+             const width = Math.max(80, Math.min(max, e.clientX - left)) + 'px'; \
+             document.documentElement.style.setProperty('{width}', width); \
+             localStorage.setItem('{width}', width); \
+         }}; \
+         const stop = () => {{ \
+             window.removeEventListener('mousemove', move); \
+             window.removeEventListener('mouseup', stop); \
+         }}; \
+         window.addEventListener('mousemove', move); \
+         window.addEventListener('mouseup', stop);"
+    );
+    rsx! {
+        div {
+            class: "resizer",
+            title: "Drag to resize",
+            onmounted: move |_| _ = document::eval(&restore),
+            onmousedown: move |e| {
+                // Keeps the drag from selecting text.
+                e.prevent_default();
+                document::eval(&drag);
+            },
+        }
     }
 }
 
@@ -384,6 +427,10 @@ mod tests {
                 "missing {class}"
             );
         }
+        // Each column is followed by the edge that resizes it.
+        assert_eq!(html.matches("class=\"resizer\"").count(), 2);
+        assert!(html.contains("</nav><div class=\"resizer\""));
+        assert!(html.contains("<div class=\"resizer\" title=\"Drag to resize\"></div><article"));
     }
 
     #[test]
