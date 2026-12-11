@@ -1,6 +1,6 @@
 //! App state shared by all components, and the actions that change it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::rc::Rc;
 use std::time::Duration;
@@ -86,8 +86,8 @@ pub struct AppState {
     pub menu: Signal<Option<Menu>>,
     pub deleting: Signal<Option<Target>>,
     pub error: Signal<Option<String>>,
-    /// Bumped after each attachment write, so image blocks reload their bytes.
-    pub attachments_written: Signal<u32>,
+    /// Attachments still being saved; image blocks wait for theirs before loading it.
+    pub saving: Signal<HashSet<Id>>,
     /// Pages show their Markdown source instead of the block editor.
     pub markdown: Signal<bool>,
 }
@@ -107,7 +107,7 @@ impl AppState {
             menu: Signal::new(None),
             deleting: Signal::new(None),
             error: Signal::new(None),
-            attachments_written: Signal::new(0),
+            saving: Signal::new(HashSet::new()),
             markdown: Signal::new(false),
         }
     }
@@ -471,6 +471,7 @@ impl AppState {
             return;
         };
         let attachment = Uuid::new_v4();
+        self.saving.write().insert(attachment);
         self.add_block(if image {
             Content::Image {
                 attachment,
@@ -484,7 +485,7 @@ impl AppState {
         });
         let store = self.store.peek().clone();
         self.report(store.put_attachment(fb, attachment, &bytes).await);
-        self.attachments_written += 1;
+        self.saving.write().remove(&attachment);
     }
 
     pub async fn get_attachment(mut self, attachment: Id) -> Option<Vec<u8>> {

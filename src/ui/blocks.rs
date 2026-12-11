@@ -402,8 +402,11 @@ fn image_url(bytes: &[u8]) -> String {
 fn ImageBlock(id: Id, attachment: Id, caption: String) -> Element {
     let mut state = use_context::<AppState>();
     let src = use_resource(move || {
-        state.attachments_written.read();
+        let saving = state.saving.read().contains(&attachment);
         async move {
+            if saving {
+                return None;
+            }
             state
                 .get_attachment(attachment)
                 .await
