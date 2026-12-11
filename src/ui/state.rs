@@ -10,6 +10,7 @@ use dioxus::prelude::*;
 use futures_timer::Delay;
 use uuid::Uuid;
 
+use crate::copy::{self, Place};
 use crate::model::{
     Block, Content, Filebox, Folder, Id, Item, Name, Page, Section, find_mut, remove, reorder,
 };
@@ -86,6 +87,10 @@ pub struct AppState {
     pub renaming: Signal<Option<Target>>,
     pub menu: Signal<Option<Menu>>,
     pub deleting: Signal<Option<Target>>,
+    /// Tabs picked with Ctrl+click, all of one kind.
+    pub picked: Signal<Vec<Item>>,
+    /// What the copy dialog is copying; empty when it is closed.
+    pub copying: Signal<Vec<Item>>,
     pub error: Signal<Option<String>>,
     /// Attachments still being saved; image blocks wait for theirs before loading it.
     pub saving: Signal<HashSet<Id>>,
@@ -107,6 +112,8 @@ impl AppState {
             renaming: Signal::new(None),
             menu: Signal::new(None),
             deleting: Signal::new(None),
+            picked: Signal::new(Vec::new()),
+            copying: Signal::new(Vec::new()),
             error: Signal::new(None),
             saving: Signal::new(HashSet::new()),
             markdown: Signal::new(false),
@@ -144,11 +151,70 @@ impl AppState {
         let Some(id) = self.filebox.peek().as_ref().map(|fb| fb.id) else {
             return;
         };
+        self.picked.set(Vec::new());
         let current = self.current();
         let mut selections = self.selections.write();
         let sel = selections.entry(id).or_default();
         *sel = current;
         change(sel);
+    }
+
+    /// Shows a filebox, or none.
+    fn show(&mut self, filebox: Option<Filebox>) {
+        self.picked.set(Vec::new());
+        self.filebox.set(filebox);
+    }
+
+    /// Picks a tab, or drops it if it was picked. Picking another kind starts over.
+    pub fn toggle_picked(&mut self, item: Item) {
+        let mut picked = self.picked.write();
+        if let Some(at) = picked.iter().position(|p| *p == item) {
+            picked.remove(at);
+            return;
+        }
+        let kind = std::mem::discriminant(&item);
+        picked.retain(|p| std::mem::discriminant(p) == kind);
+        picked.push(item);
+    }
+
+    /// Opens the copy dialog for the picked tabs, or for just `item` if it is not one.
+    pub fn start_copying(&mut self, item: Item) {
+        let picked = self.picked.peek().clone();
+        self.copying.set(if picked.contains(&item) {
+            picked
+        } else {
+            vec![item]
+        });
+    }
+
+    /// The places in every filebox that can hold copies of items like `item`.
+    pub async fn places(mut self, item: Item) -> Vec<Place> {
+        self.flush().await;
+        let store = self.store.peek().clone();
+        let mut places = Vec::new();
+        for summary in self.report(store.list().await).unwrap_or_default() {
+            if let Some(fb) = self.report(store.load(summary.id).await) {
+                places.extend(copy::places(&fb, item));
+            }
+        }
+        places
+    }
+
+    /// Copies items of the current filebox. Returns whether it worked.
+    pub async fn copy_to(mut self, items: &[Item], place: &Place) -> bool {
+        let Some(fb) = self.filebox.peek().clone() else {
+            return false;
+        };
+        let copied = copy::pick(&fb, items);
+        if place.filebox != fb.id {
+            let store = self.store.peek().clone();
+            let result = copy::copy_to(&*store, &copied, fb.id, place).await;
+            return self.report(result).is_some();
+        }
+        let mut result = Ok(());
+        self.edit(|fb| result = copied.paste(fb, place.id));
+        self.report(result.map_err(|e| io::Error::other(e.to_string())))
+            .is_some()
     }
 
     fn edit(&mut self, change: impl FnOnce(&mut Filebox)) {
@@ -205,7 +271,7 @@ impl AppState {
         let store = self.store.peek().clone();
         if let Some(fb) = self.report(store.load(id).await) {
             self.renaming.set(None);
-            self.filebox.set(Some(fb));
+            self.show(Some(fb));
         }
     }
 
@@ -247,7 +313,7 @@ impl AppState {
         let fb = Filebox::new(name(NEW_FILEBOX));
         let store = self.store.peek().clone();
         self.report(store.save(&fb).await);
-        self.filebox.set(Some(fb));
+        self.show(Some(fb));
         self.refresh().await;
         self.renaming.set(Some(Target::Filebox));
     }
@@ -387,7 +453,7 @@ impl AppState {
         };
         self.flush().await;
         self.report(config.save(&Config::default_path()));
-        self.filebox.set(None);
+        self.show(None);
         self.store.set(Rc::new(store));
         self.start().await;
     }
@@ -420,6 +486,7 @@ impl AppState {
 
     pub fn delete(&mut self, target: Target) {
         self.deleting.set(None);
+        self.picked.set(Vec::new());
         match target {
             Target::Filebox => _ = spawn(self.delete_filebox()),
             Target::Item(item) => self.edit(|fb| _ = fb.delete(item)),

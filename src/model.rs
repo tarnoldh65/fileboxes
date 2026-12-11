@@ -218,15 +218,7 @@ impl Filebox {
 
     /// Ids of every attachment referenced by an image or file block.
     pub fn attachments(&self) -> HashSet<Id> {
-        self.pages()
-            .flat_map(|p| &p.blocks)
-            .filter_map(|b| match b.content {
-                Content::Image { attachment, .. } | Content::File { attachment, .. } => {
-                    Some(attachment)
-                }
-                _ => None,
-            })
-            .collect()
+        attachments(self.pages())
     }
 
     pub fn pages(&self) -> impl Iterator<Item = &Page> {
@@ -289,11 +281,24 @@ impl Filebox {
             .ok_or(Error::NotFound)
     }
 
-    fn folder_mut(&mut self, id: Id) -> Result<&mut Folder, Error> {
+    pub fn folder_mut(&mut self, id: Id) -> Result<&mut Folder, Error> {
         self.folders_mut()
             .find(|f| f.id == id)
             .ok_or(Error::NotFound)
     }
+}
+
+/// Ids of every attachment the pages reference.
+pub fn attachments<'a>(pages: impl Iterator<Item = &'a Page>) -> HashSet<Id> {
+    pages
+        .flat_map(|p| &p.blocks)
+        .filter_map(|b| match b.content {
+            Content::Image { attachment, .. } | Content::File { attachment, .. } => {
+                Some(attachment)
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 impl Section {
@@ -302,6 +307,15 @@ impl Section {
             id: Uuid::new_v4(),
             name,
             folders: Vec::new(),
+        }
+    }
+
+    /// A copy with new ids, so both can be in one filebox.
+    pub fn duplicate(&self) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            name: self.name.clone(),
+            folders: self.folders.iter().map(Folder::duplicate).collect(),
         }
     }
 }
@@ -314,6 +328,15 @@ impl Folder {
             pages: Vec::new(),
         }
     }
+
+    /// A copy with new ids, so both can be in one filebox.
+    pub fn duplicate(&self) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            name: self.name.clone(),
+            pages: self.pages.iter().map(Page::duplicate).collect(),
+        }
+    }
 }
 
 impl Page {
@@ -322,6 +345,20 @@ impl Page {
             id: Uuid::new_v4(),
             title,
             blocks: Vec::new(),
+        }
+    }
+
+    /// A copy with new ids, so both can be in one filebox. Attachments are shared: they
+    /// never change, and stay until nothing uses them.
+    pub fn duplicate(&self) -> Self {
+        let blocks = self.blocks.iter().map(|b| Block {
+            id: Uuid::new_v4(),
+            ..b.clone()
+        });
+        Self {
+            id: Uuid::new_v4(),
+            title: self.title.clone(),
+            blocks: blocks.collect(),
         }
     }
 }

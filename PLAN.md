@@ -510,3 +510,45 @@ Success criteria:
       before searching are found; no match, Escape, and clicking elsewhere work.
 - [x] Desktop and web builds succeed, and clippy is clean for both.
 - [ ] Manual, desktop and web: search your own fileboxes and open some results.
+
+## Copying
+
+### Phase 17 - Copy pages, folders, and sections
+
+Status: APPROVED.
+
+Right-click a page, folder, or section and choose Copy to. A dialog lists the places it
+can go, in every filebox; clicking one makes the copy there.
+
+| Copying | Goes into | Listed as |
+| --- | --- | --- |
+| Pages | A folder | `Filebox > Section > Folder` |
+| Folders, with their pages | A section | `Filebox > Section` |
+| Sections, with their folders and pages | A filebox | `Filebox` |
+
+- [x] Ctrl+click (Cmd+click on a Mac) selects several pages of a folder, folders of a
+      section, or sections of a filebox. Selected tabs are highlighted. Copy to on a
+      selected tab copies all of them, in the order they appear; on any other tab it
+      copies just that one. A plain click or opening another page clears the selection.
+- [x] Right-click menu: Rename, Copy to..., Delete. Rename and Delete still act on the one
+      item clicked.
+- [x] The dialog says what is being copied and stays open after a copy, showing where it
+      went, so the same items can go to several places. Close, Escape, or a click outside
+      ends it. You stay on the page you were on.
+- [x] Copies go at the end of the destination and are independent: editing or deleting
+      one does not change the other. Images and attached files are copied too.
+- [x] A copy whose name is already used there gets ` (copy)` added.
+- [x] If an attachment cannot be read, nothing is copied and an error is shown.
+
+Success criteria:
+- [x] Unit tests: pages, folders, and sections copy with all their contents and new ids;
+      several copy in order; names in use get ` (copy)`.
+- [x] Unit tests on two stored fileboxes: a copy arrives with its attachments; deleting
+      the original leaves the copy whole; a missing attachment leaves the destination
+      unchanged; copying within one filebox works.
+- [x] SSR test: the menu offers Copy to, and the dialog lists the right places for a page,
+      a folder, and a section.
+- [x] Browser check: select several, copy within a filebox and to another, reload, and
+      find the copies with their images.
+- [x] Desktop and web builds succeed, and clippy is clean for both.
+- [ ] Manual, desktop and web: copy your own pages, folders, and sections.

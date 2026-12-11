@@ -1,4 +1,5 @@
 mod blocks;
+mod copy;
 mod files;
 pub mod menu;
 mod search;
@@ -132,6 +133,7 @@ fn Shell() -> Element {
         }
         ContextMenu {}
         ConfirmDelete {}
+        copy::CopyDialog {}
     }
 }
 
@@ -210,11 +212,25 @@ fn Tab(target: Target, name: String, selected: bool, onselect: EventHandler) -> 
     if *state.renaming.read() == Some(target) {
         return rsx! { RenameInput { target, name } };
     }
+    let picked = matches!(target, Target::Item(item) if state.picked.read().contains(&item));
+    let class = match (selected, picked) {
+        (_, true) => "tab picked",
+        (true, _) => "tab selected",
+        _ => "tab",
+    };
+    let several = |m: Modifiers| m.ctrl() || m.meta();
     rsx! {
         button {
-            class: if selected { "tab selected" } else { "tab" },
-            onclick: move |_| onselect.call(()),
-            ondoubleclick: move |_| state.renaming.set(Some(target)),
+            class,
+            onclick: move |e| match target {
+                Target::Item(item) if several(e.modifiers()) => state.toggle_picked(item),
+                _ => onselect.call(()),
+            },
+            ondoubleclick: move |e| {
+                if !several(e.modifiers()) {
+                    state.renaming.set(Some(target));
+                }
+            },
             oncontextmenu: move |e| {
                 e.prevent_default();
                 let p = e.client_coordinates();
@@ -274,6 +290,15 @@ fn ContextMenu() -> Element {
                     state.renaming.set(Some(target));
                 },
                 "Rename"
+            }
+            if let Target::Item(item) = target {
+                button {
+                    onclick: move |_| {
+                        state.menu.set(None);
+                        state.start_copying(item);
+                    },
+                    "Copy to..."
+                }
             }
             button {
                 onclick: move |_| {
@@ -345,6 +370,9 @@ mod tests {
         selection: Selection,
         markdown: bool,
         renaming: Option<Target>,
+        picked: Vec<Item>,
+        menu: Option<Menu>,
+        copying: Vec<Item>,
     }
 
     #[allow(non_snake_case)]
@@ -370,6 +398,12 @@ mod tests {
             markdown.set(props.markdown);
             let mut renaming = state.renaming;
             renaming.set(props.renaming);
+            let mut picked = state.picked;
+            picked.set(props.picked.clone());
+            let mut menu = state.menu;
+            menu.set(props.menu);
+            let mut copying = state.copying;
+            copying.set(props.copying.clone());
             state
         });
         rsx! { Shell {} }
@@ -387,6 +421,9 @@ mod tests {
                 selection,
                 markdown,
                 renaming: None,
+                picked: Vec::new(),
+                menu: None,
+                copying: Vec::new(),
             },
         );
         dom.rebuild_in_place();
@@ -401,6 +438,9 @@ mod tests {
                 selection: Selection::default(),
                 markdown: false,
                 renaming: Some(target),
+                picked: Vec::new(),
+                menu: None,
+                copying: Vec::new(),
             },
         );
         dom.rebuild_in_place();
@@ -581,6 +621,54 @@ mod tests {
             fb.sections[0].name = name(new);
             let html = render_renaming(fb.clone(), named);
             assert!(html.contains(&format!("placeholder=\"{new}\" value=\"\"")));
+        }
+    }
+
+    fn render_copying(filebox: Filebox, menu: Option<Menu>, items: Vec<Item>) -> String {
+        let mut dom = VirtualDom::new_with_props(
+            Root,
+            RootProps {
+                filebox,
+                selection: Selection::default(),
+                markdown: false,
+                renaming: None,
+                picked: items.clone(),
+                menu,
+                copying: items,
+            },
+        );
+        dom.rebuild_in_place();
+        dioxus_ssr::render(&dom)
+    }
+
+    #[test]
+    fn copying_is_offered_for_tabs_and_says_what_is_copied() {
+        let fb = sample();
+        let section = Item::Section(fb.sections[0].id);
+        let folder = &fb.sections[0].folders[0];
+        let menu = Menu {
+            target: Target::Item(section),
+            x: 0.0,
+            y: 0.0,
+        };
+        let html = render_copying(fb.clone(), Some(menu), Vec::new());
+        assert_in_order(&html, &[">Rename<", ">Copy to...<", ">Delete<"]);
+        assert!(!html.contains("dialog") && !html.contains("picked"));
+
+        let pages = [0, 1].map(|i| Item::Page(folder.pages[i].id)).to_vec();
+        for (items, what) in [
+            (vec![section], "Copy section &#34;Projects&#34; to:"),
+            (
+                vec![Item::Folder(folder.id)],
+                "Copy folder &#34;Alpha&#34; to:",
+            ),
+            (vec![pages[0]], "Copy page &#34;Alpha One&#34; to:"),
+            (pages, "Copy 2 pages to:"),
+        ] {
+            let picked = items.len();
+            let html = render_copying(fb.clone(), None, items);
+            assert!(html.contains(what), "{what} in {html}");
+            assert_eq!(html.matches("picked").count(), picked);
         }
     }
 }

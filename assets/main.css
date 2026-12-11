@@ -25,6 +25,7 @@ button { font: inherit; cursor: pointer; }
 .tab { border: 1px solid transparent; background: none; padding: 4px 10px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tab:hover { background: #e8e8e8; }
 .tab.selected { background: #fff; border-color: #bbb; }
+.tab.picked { background: #d6e6ff; border-color: #6a9ee8; }
 .sections .tab.selected { border-bottom-color: #fff; }
 .folders .tab, .pages .tab { width: 100%; border-radius: 0; }
 .add { border: none; background: none; color: #555; padding: 4px 10px; }
@@ -46,6 +47,11 @@ button { font: inherit; cursor: pointer; }
 .results .hint { padding: 8px 16px; }
 .results .path { font-weight: 600; }
 
+.copy { min-width: 320px; max-width: 90vw; outline: none; }
+.places { max-height: 50vh; overflow-y: auto; border: 1px solid #ddd; }
+.places button { display: block; width: 100%; margin: 0; padding: 6px 10px; border: none; background: none; text-align: left; }
+.places button:hover { background: #eee; }
+.places .hint { padding: 6px 10px; }
 .danger { background: #c33; color: #fff; border: 1px solid #a22; }
 
 .toolbar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 2px; align-items: center; padding: 4px 0; margin-bottom: 8px; background: #fff; border-bottom: 1px solid #ddd; }
