@@ -38,6 +38,7 @@ button { font: inherit; cursor: pointer; }
 .body { display: flex; flex: 1; min-height: 0; }
 .folders { width: min(var(--folders-width, 140px), 40vw); flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px 0; border-right: 1px solid var(--border); background: var(--panel); overflow-y: auto; }
 .pages-panel { width: min(var(--pages-panel-width, 200px), 40vw); flex-shrink: 0; display: flex; flex-direction: column; border-right: 1px solid var(--border); overflow-y: auto; }
+.folders > *, .pages-panel > * { flex-shrink: 0; }
 .pages { margin: 0; padding: 6px 0; list-style: none; }
 .resizer { width: 7px; margin: 0 -3px 0 -4px; flex-shrink: 0; z-index: 1; cursor: col-resize; }
 .resizer:hover, .resizer:active { background: var(--edge); }
