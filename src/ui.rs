@@ -17,6 +17,7 @@ const MAIN_CSS: Asset = asset!("/assets/main.css");
 pub fn App() -> Element {
     let state = use_context_provider(|| AppState::new(state::open_store()));
     state::use_autosave(state);
+    state::use_remember_last(state);
     use_future(move || state.start());
     display::use_display(state);
     #[cfg(feature = "desktop")]
@@ -295,6 +296,16 @@ fn ContextMenu() -> Element {
                 "Rename"
             }
             if let Target::Item(item) = target {
+                for (by, label) in move_labels(item) {
+                    button {
+                        disabled: !state.filebox.read().as_ref().is_some_and(|fb| fb.can_move(item, by)),
+                        onclick: move |_| {
+                            state.menu.set(None);
+                            state.move_item(item, by);
+                        },
+                        "{label}"
+                    }
+                }
                 button {
                     onclick: move |_| {
                         state.menu.set(None);
@@ -311,6 +322,14 @@ fn ContextMenu() -> Element {
                 "Delete"
             }
         }
+    }
+}
+
+/// The menu's moves for an item: sections are tabs across, folders and pages are lists down.
+fn move_labels(item: Item) -> [(isize, &'static str); 2] {
+    match item {
+        Item::Section(_) => [(-1, "Move left"), (1, "Move right")],
+        Item::Folder(_) | Item::Page(_) => [(-1, "Move up"), (1, "Move down")],
     }
 }
 
@@ -655,7 +674,16 @@ mod tests {
             y: 0.0,
         };
         let html = render_copying(fb.clone(), Some(menu), Vec::new());
-        assert_in_order(&html, &[">Rename<", ">Copy to...<", ">Delete<"]);
+        assert_in_order(
+            &html,
+            &[
+                ">Rename<",
+                ">Move left<",
+                ">Move right<",
+                ">Copy to...<",
+                ">Delete<",
+            ],
+        );
         assert!(!html.contains("dialog") && !html.contains("picked"));
 
         let pages = [0, 1].map(|i| Item::Page(folder.pages[i].id)).to_vec();
@@ -673,5 +701,56 @@ mod tests {
             assert!(html.contains(what), "{what} in {html}");
             assert_eq!(html.matches("picked").count(), picked);
         }
+    }
+
+    #[test]
+    fn menu_offers_moves_and_greys_out_impossible_ones() {
+        let fb = sample();
+        let folders = &fb.sections[0].folders;
+        let menu = |item| {
+            Some(Menu {
+                target: Target::Item(item),
+                x: 0.0,
+                y: 0.0,
+            })
+        };
+        let first = |label: &str| format!("<button disabled=true>{label}</button>");
+        for (item, up, down, greyed) in [
+            (
+                Item::Section(fb.sections[0].id),
+                "Move left",
+                "Move right",
+                "Move left",
+            ),
+            (
+                Item::Section(fb.sections[1].id),
+                "Move left",
+                "Move right",
+                "Move right",
+            ),
+            (
+                Item::Folder(folders[0].id),
+                "Move up",
+                "Move down",
+                "Move up",
+            ),
+            (
+                Item::Page(folders[0].pages[2].id),
+                "Move up",
+                "Move down",
+                "Move down",
+            ),
+        ] {
+            let html = render_copying(fb.clone(), menu(item), Vec::new());
+            assert_in_order(&html, &[">Rename<", up, down, ">Copy to...<"]);
+            assert_eq!(html.matches("disabled").count(), 1, "{html}");
+            assert!(html.contains(&first(greyed)), "{greyed} in {html}");
+        }
+        let html = render_copying(
+            fb.clone(),
+            menu(Item::Page(folders[0].pages[1].id)),
+            Vec::new(),
+        );
+        assert!(!html.contains("disabled"));
     }
 }
