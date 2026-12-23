@@ -6,6 +6,7 @@ pub mod menu;
 mod search;
 mod state;
 
+use dioxus::html::HasFileData;
 use dioxus::prelude::*;
 
 use crate::model::Item;
@@ -52,10 +53,13 @@ fn Shell() -> Element {
     let mut state = use_context::<AppState>();
     let sel = state.selection();
     let filebox = state.filebox.read();
+    // A file is being dragged over the open page.
+    let mut dropping = use_signal(|| false);
     let (section, folder, page) = match filebox.as_ref() {
         Some(fb) => resolve(fb, &sel),
         None => (None, None, None),
     };
+    let has_page = page.is_some();
 
     rsx! {
         header { class: "topbar",
@@ -126,7 +130,20 @@ fn Shell() -> Element {
                 }
             }
             Resizer { column: "pages-panel" }
-            article { class: "page",
+            article {
+                class: if dropping() { "page dropping" } else { "page" },
+                ondragover: move |e| {
+                    e.prevent_default();
+                    dropping.set(has_page);
+                },
+                ondragleave: move |_| dropping.set(false),
+                ondrop: move |e| {
+                    e.prevent_default();
+                    dropping.set(false);
+                    if has_page {
+                        spawn(state.drop_files(e.files()));
+                    }
+                },
                 if let (Some(fb), Some(page)) = (filebox.as_ref(), page) {
                     // Copies of a filebox have the same page ids.
                     blocks::PageView { key: "{fb.id}{page.id}", page: page.clone() }

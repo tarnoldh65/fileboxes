@@ -1,8 +1,10 @@
 pub mod archive;
 pub mod copy;
+pub mod documents;
 pub mod markdown;
 pub mod model;
 pub mod onenote;
+pub mod rich;
 pub mod sanitize;
 pub mod search;
 pub mod store;

@@ -43,6 +43,7 @@ button { font: inherit; cursor: pointer; }
 .resizer { width: 7px; margin: 0 -3px 0 -4px; flex-shrink: 0; z-index: 1; cursor: col-resize; }
 .resizer:hover, .resizer:active { background: var(--edge); }
 .page { flex: 1; min-width: 0; padding: 12px 20px; overflow-y: auto; }
+.page.dropping { outline: 2px dashed #6a9ee8; outline-offset: -6px; }
 .page h1 { margin-top: 0; font-size: 22px; }
 .page-head { display: flex; align-items: baseline; gap: 12px; }
 .page-head h1 { flex: 1; }

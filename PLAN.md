@@ -632,3 +632,74 @@ Success criteria:
       reload, and land on the first page of its folder.
 - [ ] Desktop check: close on a page and reopen on it.
 - [x] Desktop and web builds succeed, and clippy is clean for both.
+
+## Dropping documents
+
+### Phase 21 - Drop documents, spreadsheets, and PDFs onto a page
+
+Status: APPROVED.
+
+Drag a file from the computer onto the open page, and its contents become blocks on that
+page that can be edited like any other. The Image and File buttons stay as they are.
+
+| Dropped file | Becomes |
+| --- | --- |
+| Word (`.docx`), OpenDocument text (`.odt`) | Text blocks, keeping formatting; a table block for each table; an image block for each picture, where it sits in the text |
+| Excel (`.xlsx`), OpenDocument spreadsheet (`.ods`) | For each sheet with data, a heading with the sheet's name and a table block; then image blocks for its pictures |
+| CSV (`.csv`) | One table block |
+| PDF (`.pdf`) | For each page, a text block of its text, then image blocks for its pictures |
+
+Google Docs and Sheets come in the same way after File > Download as `.docx`, `.odt`,
+`.xlsx`, `.ods`, or `.csv`. The shortcut files Google Drive for desktop shows (`.gdoc`,
+`.gsheet`) hold only a link, not the document, so dropping one gives an error saying to
+download it first.
+
+- [x] While a file is dragged over the page, the page is outlined. Dropping adds the
+      blocks at the end of the page, like the Add buttons. Several files dropped together
+      are added in the order given.
+- [x] Word and OpenDocument text: bold, italic, underline, strikethrough, color,
+      highlight, size, links, Heading 1 to 6, alignment, and bulleted and numbered lists
+      with their nesting. Text between two tables or pictures goes in one text block.
+      Headers and footers, footnotes, and comments are not brought over.
+- [x] Spreadsheets: cells show their values as last calculated; formulas and cell
+      formatting are not brought over. Empty sheets are skipped. An `.ods` file's
+      pictures come after all its sheets, since the file does not say which sheet holds
+      them.
+- [x] PDF: text, page by page. A table in a PDF comes in as lines of text. A PDF with
+      neither text nor pictures gives an error saying so.
+- [x] Pictures: PNG, JPEG, GIF, BMP, WebP, and SVG are brought over as they are. PDF
+      pictures stored as plain RGB or grayscale pixels are saved as PNG. Pictures the
+      browser cannot show (such as EMF, WMF, TIFF, CMYK, or JPEG 2000) are left out,
+      and a message says how many were left out of which file.
+- [x] Any other file type, or a file that cannot be read, shows an error naming the file;
+      the page is not changed.
+- [x] The OneNote importer's paragraph, run, and table conversion moves to its own module
+      and is shared with Word and OpenDocument text, so formatting comes in the same way
+      from all three.
+- [x] New crates: `roxmltree` 0.21.3 (reads Word and OpenDocument XML, with the `zip`
+      already used), `calamine` 0.40.0 with its `picture` and `dates` features (dates show as dates, not serial numbers) (Excel and
+      OpenDocument spreadsheets), `csv` 1.4.0, `pdf-extract` 0.12.1 (PDF text), `lopdf`
+      0.42 (PDF pictures; the version `pdf-extract` uses, so there is one copy, not the
+      newest 0.48), and `png` 0.18.1 (saving PDF pixels as PNG). All build for the web.
+- [x] README: one line on dropping files.
+
+Success criteria (test files are built in the tests, none are added to the repository):
+- [x] Unit tests, Word and OpenDocument text: formatting, headings, alignment, nested
+      bullets and numbers, links, a table, and a picture between paragraphs come out as
+      the expected blocks, with the picture's bytes attached.
+- [x] Unit tests, spreadsheets: an `.xlsx` with two sheets and a picture gives two headed
+      tables with their values and the picture after its sheet; an empty sheet is
+      skipped; an `.ods` gives its tables.
+- [x] Unit tests, CSV: quoted fields with commas, quotes, and line breaks come out as the
+      right cells; short rows are padded.
+- [x] Unit tests, PDF: two pages give their text in order; a JPEG picture is kept as is
+      and an RGB picture becomes a PNG; a PDF with nothing in it gives an error.
+- [x] Unit tests: an unknown extension and a damaged file each give an error naming the
+      file; a picture the browser cannot show is left out and counted; the OneNote tests
+      still pass unchanged.
+- [x] Browser check: drop one file of each kind on a page; the blocks and pictures
+      appear, and they are still there after a reload.
+- [ ] Desktop check: drop each kind of file on a page.
+- [x] Desktop and web builds succeed, and clippy is clean for both.
+- [ ] Manual, desktop and web: drop your own documents, including ones downloaded from
+      Google Docs and Sheets.

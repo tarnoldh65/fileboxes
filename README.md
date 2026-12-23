@@ -6,6 +6,7 @@ Organize notes into fileboxes, sections, folders, and pages. Runs on desktop and
 
 - Desktop: `Documents/Fileboxes` (or `~/Fileboxes` without a Documents folder). Change it with Filebox > Storage Folder; a OneDrive or Google Drive folder syncs your fileboxes.
 - Web: the browser's private storage for the site.
+- Drop a Word, OpenDocument, Excel, CSV, or PDF file (`.docx`, `.odt`, `.xlsx`, `.ods`, `.csv`, `.pdf`) onto a page to turn its text, tables, and pictures into blocks. Google Docs and Sheets work once downloaded in one of those formats.
 - Each page is a Markdown file in `<filebox>/pages/`. The Markdown button on a page edits that source in the app.
 - Move fileboxes between devices with Export and Import in the Filebox menu (`.filebox` files).
 - Import also reads OneNote notebooks (`.onepkg`, from OneNote: File > Export > Notebook > OneNote Package) and sections (`.one`) as new fileboxes. Import OneNote Folder reads a notebook that OneNote desktop keeps open on this computer (the folder holding `Open Notebook.onetoc2`).
