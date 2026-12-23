@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use super::display::Mode;
 use crate::copy::{self, Place};
+use crate::documents;
 use crate::model::{
     Block, Content, Filebox, Folder, Id, Item, Name, Page, Section, find_mut, move_by, remove,
 };
@@ -618,6 +619,38 @@ impl AppState {
         self.saving.write().remove(&attachment);
     }
 
+    /// Adds the contents of dropped files to the end of the page, one file after another.
+    /// Blocks go in before their pictures are stored, as in [`Self::add_attachment`].
+    pub async fn drop_files(mut self, files: Vec<FileData>) {
+        let Some(fb) = self.filebox.peek().as_ref().map(|fb| fb.id) else {
+            return;
+        };
+        for file in files {
+            let name = file.name();
+            let Some(bytes) = self.report(
+                file.read_bytes()
+                    .await
+                    .map_err(|e| io::Error::other(e.to_string())),
+            ) else {
+                continue;
+            };
+            let Some(dropped) = self.report(documents::convert(&name, &bytes)) else {
+                continue;
+            };
+            if dropped.skipped > 0 {
+                self.error.set(Some(left_out(dropped.skipped, &name)));
+            }
+            let ids: Vec<Id> = dropped.attachments.iter().map(|(id, _)| *id).collect();
+            self.saving.write().extend(ids.iter().copied());
+            self.edit_page(|p| p.blocks.extend(dropped.blocks));
+            let store = self.store.peek().clone();
+            for (id, bytes) in &dropped.attachments {
+                self.report(store.put_attachment(fb, *id, bytes).await);
+            }
+            self.saving.write().retain(|id| !ids.contains(id));
+        }
+    }
+
     pub async fn get_attachment(mut self, attachment: Id) -> Option<Vec<u8>> {
         let fb = self.filebox.peek().as_ref().map(|fb| fb.id)?;
         let store = self.store.peek().clone();
@@ -644,6 +677,14 @@ impl AppState {
         });
         self.select(|s| s.page = Some(id));
         self.renaming.set(Some(Target::Item(Item::Page(id))));
+    }
+}
+
+/// Says how many pictures of a dropped file were left out.
+fn left_out(count: usize, file: &str) -> String {
+    match count {
+        1 => format!("1 picture in {file} could not be shown and was left out."),
+        n => format!("{n} pictures in {file} could not be shown and were left out."),
     }
 }
 

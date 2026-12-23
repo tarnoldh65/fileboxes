@@ -1,6 +1,7 @@
 use pollster::block_on;
 
 use super::*;
+use crate::model::Content;
 use crate::store::fs::FsStore;
 
 fn run(text: &str) -> Run {

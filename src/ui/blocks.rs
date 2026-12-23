@@ -365,29 +365,9 @@ fn TableBlock(id: Id, table: Table) -> Element {
 
 /// The MIME type of an image, from its first bytes. SVG has no magic number, so it is
 /// the fallback.
+/// Anything not recognized is tried as SVG.
 fn image_mime(bytes: &[u8]) -> &'static str {
-    match bytes {
-        [0x89, b'P', b'N', b'G', ..] => "image/png",
-        [0xFF, 0xD8, 0xFF, ..] => "image/jpeg",
-        [b'G', b'I', b'F', b'8', ..] => "image/gif",
-        [
-            b'R',
-            b'I',
-            b'F',
-            b'F',
-            _,
-            _,
-            _,
-            _,
-            b'W',
-            b'E',
-            b'B',
-            b'P',
-            ..,
-        ] => "image/webp",
-        [b'B', b'M', ..] => "image/bmp",
-        _ => "image/svg+xml",
-    }
+    crate::documents::picture_type(bytes).unwrap_or("image/svg+xml")
 }
 
 fn image_url(bytes: &[u8]) -> String {
