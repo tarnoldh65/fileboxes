@@ -271,6 +271,34 @@ impl Filebox {
         }
     }
 
+    /// Whether [`Filebox::move_item`] would move the item.
+    pub fn can_move(&self, item: Item, by: isize) -> bool {
+        match item {
+            Item::Section(id) => moved_to(&self.sections, id, by).is_some(),
+            Item::Folder(id) => self
+                .sections
+                .iter()
+                .any(|s| moved_to(&s.folders, id, by).is_some()),
+            Item::Page(id) => self
+                .sections
+                .iter()
+                .flat_map(|s| &s.folders)
+                .any(|f| moved_to(&f.pages, id, by).is_some()),
+        }
+    }
+
+    /// Moves an item by `by` places within its list. Returns whether it moved.
+    pub fn move_item(&mut self, item: Item, by: isize) -> bool {
+        match item {
+            Item::Section(id) => move_by(&mut self.sections, id, by),
+            Item::Folder(id) => self
+                .sections
+                .iter_mut()
+                .any(|s| move_by(&mut s.folders, id, by)),
+            Item::Page(id) => self.folders_mut().any(|f| move_by(&mut f.pages, id, by)),
+        }
+    }
+
     fn folders_mut(&mut self) -> impl Iterator<Item = &mut Folder> {
         self.sections.iter_mut().flat_map(|s| &mut s.folders)
     }
@@ -405,11 +433,19 @@ pub fn remove<T: HasId>(items: &mut Vec<T>, id: Id) -> Result<T, Error> {
     Ok(items.remove(index))
 }
 
-/// Moves an item to position `to`. Panics if `to` is not a valid index.
-pub fn reorder<T: HasId>(items: &mut Vec<T>, id: Id, to: usize) -> Result<(), Error> {
-    let item = remove(items, id)?;
-    items.insert(to, item);
-    Ok(())
+/// Where moving an item by `by` places goes, as (from, to), if it stays in the list.
+fn moved_to<T: HasId>(items: &[T], id: Id, by: isize) -> Option<(usize, usize)> {
+    let from = items.iter().position(|i| i.id() == id)?;
+    let to = from.checked_add_signed(by).filter(|&to| to < items.len())?;
+    Some((from, to))
+}
+
+/// Moves an item by `by` places, swapping it with its neighbor. Returns whether it moved;
+/// a missing item or a move past either end changes nothing.
+pub fn move_by<T: HasId>(items: &mut [T], id: Id, by: isize) -> bool {
+    moved_to(items, id, by)
+        .map(|(from, to)| items.swap(from, to))
+        .is_some()
 }
 
 #[cfg(test)]
@@ -491,21 +527,72 @@ mod tests {
         let before = fb.clone();
         let missing = Uuid::new_v4();
         assert_eq!(remove(&mut fb.sections, missing), Err(Error::NotFound));
-        assert_eq!(reorder(&mut fb.sections, missing, 0), Err(Error::NotFound));
+        assert!(!move_by(&mut fb.sections, missing, 1));
         assert_eq!(find_mut(&mut fb.sections, missing), Err(Error::NotFound));
         assert_eq!(fb, before);
     }
 
+    fn names(fb: &Filebox) -> Vec<String> {
+        let mut names = Vec::new();
+        for s in &fb.sections {
+            names.push(s.name.to_string());
+            for f in &s.folders {
+                names.push(f.name.to_string());
+                names.extend(f.pages.iter().map(|p| p.title.to_string()));
+            }
+        }
+        names
+    }
+
     #[test]
-    fn reorder_moves_item_and_keeps_others_in_order() {
+    fn items_move_both_ways_with_their_contents() {
         let mut fb = sample();
-        let folder = &mut fb.sections[0].folders[0];
-        folder.pages.push(Page::new(name("S1F1P3")));
-        let id = folder.pages[2].id;
-        reorder(&mut folder.pages, id, 0).unwrap();
-        assert_eq!(page_titles(folder), ["S1F1P3", "S1F1P1", "S1F1P2"]);
-        reorder(&mut folder.pages, id, 2).unwrap();
-        assert_eq!(page_titles(folder), ["S1F1P1", "S1F1P2", "S1F1P3"]);
+        let section = fb.sections[0].clone();
+        let folder = fb.sections[1].folders[1].clone();
+        let page = fb.sections[1].folders[0].pages[0].clone();
+        let before = names(&fb);
+
+        assert!(fb.move_item(Item::Section(section.id), 1));
+        assert_eq!(fb.sections[1], section);
+        assert_eq!(fb.sections[0].name.as_str(), "S2");
+
+        assert!(fb.move_item(Item::Folder(folder.id), -1));
+        assert_eq!(fb.sections[0].folders[0], folder);
+
+        assert!(fb.move_item(Item::Page(page.id), 1));
+        assert_eq!(fb.sections[0].folders[1].pages[1], page);
+
+        for (item, by) in [
+            (Item::Page(page.id), -1),
+            (Item::Folder(folder.id), 1),
+            (Item::Section(section.id), -1),
+        ] {
+            assert!(fb.move_item(item, by));
+        }
+        assert_eq!(names(&fb), before);
+    }
+
+    #[test]
+    fn moves_past_either_end_change_nothing() {
+        let mut fb = sample();
+        let before = fb.clone();
+        let folders = &fb.sections[0].folders;
+        for (item, by) in [
+            (Item::Section(fb.sections[0].id), -1),
+            (Item::Section(fb.sections[1].id), 1),
+            (Item::Folder(folders[0].id), -1),
+            (Item::Folder(folders[1].id), 1),
+            (Item::Page(folders[0].pages[0].id), -1),
+            (Item::Page(folders[0].pages[1].id), 1),
+            (Item::Page(Uuid::new_v4()), 1),
+        ] {
+            assert!(!fb.can_move(item, by), "{item:?} {by}");
+            assert!(!fb.clone().move_item(item, by), "{item:?} {by}");
+        }
+        assert!(fb.can_move(Item::Page(folders[0].pages[0].id), 1));
+        assert!(fb.can_move(Item::Section(fb.sections[1].id), -1));
+        assert!(!fb.move_item(Item::Section(Uuid::new_v4()), 1));
+        assert_eq!(fb, before);
     }
 
     #[test]

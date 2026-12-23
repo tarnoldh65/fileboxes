@@ -8,12 +8,13 @@ use std::time::Duration;
 use dioxus::html::FileData;
 use dioxus::prelude::*;
 use futures_timer::Delay;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::display::Mode;
 use crate::copy::{self, Place};
 use crate::model::{
-    Block, Content, Filebox, Folder, Id, Item, Name, Page, Section, find_mut, remove, reorder,
+    Block, Content, Filebox, Folder, Id, Item, Name, Page, Section, find_mut, move_by, remove,
 };
 use crate::onenote;
 use crate::search::{self, Hit};
@@ -50,7 +51,7 @@ pub enum Target {
 }
 
 /// The selected section, folder, and page of one filebox. Ids may be stale; see [`resolve`].
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct Selection {
     pub section: Option<Id>,
     pub folder: Option<Id>,
@@ -70,6 +71,29 @@ pub fn resolve<'a>(
     let folder = section.and_then(|s| pick(&s.folders, sel.folder, |f| f.id));
     let page = folder.and_then(|f| pick(&f.pages, sel.page, |p| p.id));
     (section, folder, page)
+}
+
+/// The ids of the selected items that exist; see [`resolve`].
+fn resolved(fb: &Filebox, sel: &Selection) -> Selection {
+    let (s, f, p) = resolve(fb, sel);
+    Selection {
+        section: s.map(|s| s.id),
+        folder: f.map(|f| f.id),
+        page: p.map(|p| p.id),
+    }
+}
+
+/// The filebox and page last shown, remembered in the browser's storage as JSON.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Last {
+    pub filebox: Id,
+    pub selection: Selection,
+}
+
+impl Last {
+    fn parse(text: &str) -> Option<Self> {
+        serde_json::from_str(text).ok()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -142,12 +166,7 @@ impl AppState {
             .get(&fb.id)
             .copied()
             .unwrap_or_default();
-        let (s, f, p) = resolve(fb, &sel);
-        Selection {
-            section: s.map(|s| s.id),
-            folder: f.map(|f| f.id),
-            page: p.map(|p| p.id),
-        }
+        resolved(fb, &sel)
     }
 
     pub fn select(&mut self, change: impl FnOnce(&mut Selection)) {
@@ -230,11 +249,20 @@ impl AppState {
         result.map_err(|e| self.error.set(Some(e.to_string()))).ok()
     }
 
-    /// Loads the filebox list and opens the first filebox.
-    pub async fn start(self) {
+    /// Loads the filebox list and opens the page last shown, or else the first filebox.
+    pub async fn start(mut self) {
         self.refresh().await;
+        let text = document::eval("return localStorage.getItem('last') ?? '';")
+            .join::<String>()
+            .await
+            .unwrap_or_default();
+        let last = Last::parse(&text)
+            .filter(|last| self.boxes.peek().iter().any(|b| b.id == last.filebox));
+        if let Some(last) = last {
+            self.selections.write().insert(last.filebox, last.selection);
+        }
         let first = self.boxes.peek().first().map(|b| b.id);
-        if let Some(id) = first {
+        if let Some(id) = last.map(|last| last.filebox).or(first) {
             self.open(id).await;
         }
     }
@@ -496,6 +524,11 @@ impl AppState {
         }
     }
 
+    /// Moves a section, folder, or page by `by` places within its list.
+    pub fn move_item(&mut self, item: Item, by: isize) {
+        self.edit(|fb| _ = fb.move_item(item, by));
+    }
+
     pub fn add_section(&mut self) {
         let section = Section::new(name(NEW_SECTION));
         let id = section.id;
@@ -551,14 +584,7 @@ impl AppState {
 
     /// Moves a block up (-1) or down (+1); does nothing at either end.
     pub fn move_block(&mut self, id: Id, by: isize) {
-        self.edit_page(|p| {
-            let Some(at) = p.blocks.iter().position(|b| b.id == id) else {
-                return;
-            };
-            if let Some(to) = at.checked_add_signed(by).filter(|&to| to < p.blocks.len()) {
-                _ = reorder(&mut p.blocks, id, to);
-            }
-        });
+        self.edit_page(|p| _ = move_by(&mut p.blocks, id, by));
     }
 
     /// Adds an image or file block for an uploaded file, then stores its bytes.
@@ -621,6 +647,30 @@ impl AppState {
     }
 }
 
+/// Remembers the filebox and page shown, each time either changes.
+pub fn use_remember_last(state: AppState) {
+    let last = use_memo(move || {
+        let filebox = state.filebox.read();
+        let fb = filebox.as_ref()?;
+        let sel = state
+            .selections
+            .read()
+            .get(&fb.id)
+            .copied()
+            .unwrap_or_default();
+        Some(Last {
+            filebox: fb.id,
+            selection: resolved(fb, &sel),
+        })
+    });
+    use_effect(move || {
+        if let Some(last) = last() {
+            let json = serde_json::to_string(&last).expect("ids serialize");
+            document::eval(&format!("localStorage.setItem('last', '{json}');"));
+        }
+    });
+}
+
 /// Saves the filebox 1 second after the last change. A newer change restarts the wait.
 pub fn use_autosave(state: AppState) {
     use_resource(move || {
@@ -663,6 +713,31 @@ mod tests {
             f.unwrap().name.to_string(),
             p.unwrap().title.to_string(),
         )
+    }
+
+    #[test]
+    fn last_reads_back_and_bad_text_gives_nothing() {
+        let fb = sample();
+        let last = Last {
+            filebox: fb.id,
+            selection: resolved(&fb, &Selection::default()),
+        };
+        assert!(last.selection.page.is_some());
+        let text = serde_json::to_string(&last).unwrap();
+        // Written into a single-quoted JavaScript string.
+        assert!(!text.contains('\''));
+        assert_eq!(Last::parse(&text), Some(last));
+        for bad in ["", "null", "not json", r#"{"filebox":"x"}"#, &text[1..]] {
+            assert_eq!(Last::parse(bad), None, "{bad}");
+        }
+        let empty = Last {
+            filebox: fb.id,
+            selection: Selection::default(),
+        };
+        assert_eq!(
+            Last::parse(&serde_json::to_string(&empty).unwrap()),
+            Some(empty)
+        );
     }
 
     #[test]

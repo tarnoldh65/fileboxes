@@ -582,3 +582,53 @@ Success criteria:
 - [x] Desktop check: the View menu switches modes and the choice survives a restart.
 - [x] Desktop and web builds succeed, and clippy is clean for both.
 - [ ] Manual, desktop and web: look through your own pages in both modes.
+
+## Order and reopening
+
+### Phase 19 - Move sections, folders, and pages
+
+Status: APPROVED.
+
+The right-click menu moves the item one place at a time, within the list it is in.
+
+| Right-click on | Menu adds |
+| --- | --- |
+| A section tab | Move left, Move right |
+| A folder tab | Move up, Move down |
+| A page | Move up, Move down |
+
+- [x] The menu becomes: Rename, Move up/left, Move down/right, Copy to..., Delete.
+- [x] A move that is not possible, such as moving the first folder up, is greyed out.
+- [x] Moving acts on the one item clicked, like Rename, and does not change which page is
+      open. The new order is saved like any other edit.
+- [x] Block moves (the arrows on a block) use the same code.
+
+Success criteria:
+- [x] Unit tests: a section, folder, and page each move both ways and keep everything
+      inside them; a move past either end changes nothing; other items keep their order.
+- [x] SSR test: the menu offers the right move names for a section, a folder, and a page,
+      with the impossible one greyed out.
+- [x] Browser check: reorder sections, folders, and pages, reload, and the order stays.
+- [x] Desktop and web builds succeed, and clippy is clean for both.
+- [ ] Manual, desktop and web: reorder your own sections, folders, and pages.
+
+### Phase 20 - Reopen the last page
+
+Status: APPROVED.
+
+The app opens on the page that was showing when it was last closed: the same filebox,
+section, folder, and page.
+
+- [x] Each change of filebox or page is remembered on the device, in the browser's
+      storage, like the display mode and column widths.
+- [x] If the remembered page was deleted, the app falls back as it does now within the
+      filebox: the first section, folder, or page. If the filebox is gone, it opens the
+      first filebox, as it does today.
+
+Success criteria:
+- [x] Unit test: the remembered ids are read back the same; text that is missing or not
+      valid gives nothing.
+- [x] Browser check: open a page in a second filebox, reload, and land on it; delete it,
+      reload, and land on the first page of its folder.
+- [ ] Desktop check: close on a page and reopen on it.
+- [x] Desktop and web builds succeed, and clippy is clean for both.
