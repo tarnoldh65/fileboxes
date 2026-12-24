@@ -17,6 +17,8 @@ pub enum Action {
     Delete,
     #[cfg(not(target_arch = "wasm32"))]
     StorageFolder,
+    #[cfg(feature = "desktop")]
+    Exit,
 }
 
 /// The menu's items in order, each with its label.
@@ -30,7 +32,19 @@ pub const ITEMS: &[(&str, Action)] = &[
     ("Delete", Action::Delete),
     #[cfg(not(target_arch = "wasm32"))]
     ("Storage Folder...", Action::StorageFolder),
+    #[cfg(feature = "desktop")]
+    ("Exit", Action::Exit),
 ];
+
+/// The Edit menu's own items; on desktop, Cut, Copy, Paste, and Select All follow.
+pub const EDIT: [&str; 2] = ["Undo", "Redo"];
+
+pub fn edit(mut state: AppState, label: &str) {
+    match label {
+        "Undo" => state.undo(),
+        _ => state.redo(),
+    }
+}
 
 pub fn run(mut state: AppState, action: Action) {
     let open = state.filebox.peek().is_some();
@@ -48,6 +62,12 @@ pub fn run(mut state: AppState, action: Action) {
         Action::ImportFolder => _ = spawn(state.import_onenote_folder()),
         #[cfg(not(target_arch = "wasm32"))]
         Action::StorageFolder => _ = spawn(state.choose_folder()),
+        // Saves first, as closing the window does.
+        #[cfg(feature = "desktop")]
+        Action::Exit => {
+            state.flush_blocking();
+            dioxus::desktop::window().close();
+        }
         #[cfg(target_arch = "wasm32")]
         Action::Import => pick("import-file"),
         #[cfg(target_arch = "wasm32")]
@@ -78,21 +98,28 @@ pub fn check(current: display::Mode) {
 pub fn menu_bar() -> dioxus::desktop::muda::Menu {
     use dioxus::desktop::muda::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 
-    let filebox = Submenu::new("Filebox", true);
+    let filebox = Submenu::with_id("Filebox", "Filebox", true);
     for (label, action) in ITEMS {
+        #[cfg(feature = "desktop")]
+        if *action == Action::Exit {
+            filebox
+                .append(&PredefinedMenuItem::separator())
+                .expect("menu items can be added");
+        }
         let shortcut =
             (*action == Action::Print).then(|| "CmdOrCtrl+P".parse().expect("shortcut parses"));
         filebox
             .append(&MenuItem::with_id(*label, label, true, shortcut))
             .expect("menu items can be added");
     }
-    let view = Submenu::new("View", true);
+    let view = Submenu::with_id("View", "View", true);
     for (label, _) in MODES {
         let item = CheckMenuItem::with_id(label, label, true, false, None);
         view.append(&item).expect("menu items can be added");
         VIEW.with_borrow_mut(|items| items.push(item));
     }
-    let window = Submenu::with_items(
+    let window = Submenu::with_id_and_items(
+        "Window",
         "Window",
         true,
         &[
@@ -104,17 +131,17 @@ pub fn menu_bar() -> dioxus::desktop::muda::Menu {
             &PredefinedMenuItem::maximize(None),
             &PredefinedMenuItem::minimize(None),
             &PredefinedMenuItem::close_window(None),
-            &PredefinedMenuItem::separator(),
-            &PredefinedMenuItem::quit(None),
         ],
     )
     .expect("menu items can be added");
-    let edit = Submenu::with_items(
+    let [undo, redo] = EDIT.map(|label| MenuItem::with_id(label, label, true, None));
+    let edit = Submenu::with_id_and_items(
+        "Edit",
         "Edit",
         true,
         &[
-            &PredefinedMenuItem::undo(None),
-            &PredefinedMenuItem::redo(None),
+            &undo,
+            &redo,
             &PredefinedMenuItem::separator(),
             &PredefinedMenuItem::cut(None),
             &PredefinedMenuItem::copy(None),
@@ -124,7 +151,7 @@ pub fn menu_bar() -> dioxus::desktop::muda::Menu {
         ],
     )
     .expect("menu items can be added");
-    let menu = Menu::with_items(&[&filebox, &view, &window, &edit]).expect("menus can be added");
+    let menu = Menu::with_items(&[&filebox, &edit, &view, &window]).expect("menus can be added");
     if cfg!(debug_assertions) {
         // Dioxus handles these two by id.
         let help = Submenu::with_items(
@@ -158,6 +185,9 @@ pub fn use_menu_bar(state: AppState) {
         if let Some((_, action)) = ITEMS.iter().find(|(label, _)| event.id() == label) {
             run(state, *action);
         }
+        if let Some(label) = EDIT.iter().find(|label| event.id() == *label) {
+            edit(state, label);
+        }
         if let Some(mode) = display::mode(&event.id().0) {
             display::choose(state, mode);
             // Clicking a checked item unchecks it, even when the mode stays the same.
@@ -171,6 +201,26 @@ pub fn use_menu_bar(state: AppState) {
 #[component]
 pub fn FileboxMenu() -> Element {
     rsx! {}
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[component]
+pub fn EditMenu() -> Element {
+    rsx! {}
+}
+
+/// Web: Undo and Redo.
+#[cfg(target_arch = "wasm32")]
+#[component]
+pub fn EditMenu() -> Element {
+    let state = use_context::<AppState>();
+    rsx! {
+        Dropdown {
+            label: "Edit",
+            items: EDIT.map(String::from).to_vec(),
+            onpick: move |i: usize| edit(state, EDIT[i]),
+        }
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -283,7 +333,29 @@ mod tests {
                 ("Print Page...", Action::Print),
                 ("Delete", Action::Delete),
                 ("Storage Folder...", Action::StorageFolder),
+                ("Exit", Action::Exit),
             ]
         );
+    }
+
+    /// By id: a menu's text cannot be read back on Windows without a window.
+    #[test]
+    fn menu_bar_order_and_items() {
+        use dioxus::desktop::muda::MenuItemKind;
+        let menus = menu_bar().items();
+        let ids: Vec<String> = menus.iter().map(|m| m.id().0.clone()).collect();
+        assert_eq!(ids[..4], ["Filebox", "Edit", "View", "Window"]);
+        let items = |i: usize| match &menus[i] {
+            MenuItemKind::Submenu(m) => m
+                .items()
+                .iter()
+                .map(|m| m.id().0.clone())
+                .collect::<Vec<_>>(),
+            _ => panic!("not a menu"),
+        };
+        assert_eq!(items(0).last().map(String::as_str), Some("Exit"));
+        assert_eq!(items(1)[..2], EDIT);
+        // Full screen, a separator, Hide, Hide Others, Show All, Maximize, Minimize, Close.
+        assert_eq!(items(3).len(), 8);
     }
 }

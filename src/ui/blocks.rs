@@ -54,7 +54,7 @@ fn MarkdownSource(blocks: Vec<Block>) -> Element {
             value: "{text}",
             oninput: move |e| {
                 let md = e.value();
-                state.edit_page(|p| p.blocks = from_markdown(&md));
+                state.type_in_page(|p| p.blocks = from_markdown(&md));
                 text.set(md);
             },
         }
@@ -272,7 +272,7 @@ fn BlockView(block: Block) -> Element {
                     onclick: move |_| state.edit_block(id, |b| b.half_width = !b.half_width),
                     if half { "Full width" } else { "Half width" }
                 }
-                button { title: "Delete block", onclick: move |_| state.delete_block(id), "Delete" }
+                button { title: "Delete block", onclick: move |_| state.deleting_block.set(Some(id)), "Delete" }
             }
             match block.content {
                 Content::Text { html } => rsx! { TextBlock { id, html } },
@@ -325,23 +325,26 @@ fn TextBlock(id: Id, html: String) -> Element {
             html,
             onchange: move |html: String| {
                 let html = sanitize(&html);
-                state.edit_block(id, |b| b.content = Content::Text { html });
+                state.type_in_block(id, |b| b.content = Content::Text { html });
             },
         }
     }
 }
 
 fn edit_table(mut state: AppState, id: Id, change: impl FnOnce(&mut Table)) {
-    state.edit_block(id, |b| {
-        if let Content::Table(table) = &mut b.content {
-            change(table);
-        }
-    });
+    state.edit_block(id, |b| table_of(b).map_or((), change));
+}
+
+fn table_of(block: &mut Block) -> Option<&mut Table> {
+    match &mut block.content {
+        Content::Table(table) => Some(table),
+        _ => None,
+    }
 }
 
 #[component]
 fn TableBlock(id: Id, table: Table) -> Element {
-    let state = use_context::<AppState>();
+    let mut state = use_context::<AppState>();
     rsx! {
         table { class: "grid",
             for (r, row) in table.cells.iter().enumerate() {
@@ -352,7 +355,9 @@ fn TableBlock(id: Id, table: Table) -> Element {
                                 dom_id: "cell-{id}-{r}-{c}",
                                 class: "cell",
                                 html: cell.clone(),
-                                onchange: move |html: String| edit_table(state, id, |t| t.set(r, c, &html)),
+                                onchange: move |html: String| {
+                                    state.type_in_block(id, |b| table_of(b).map_or((), |t| t.set(r, c, &html)))
+                                },
                             }
                         }
                     }
@@ -411,7 +416,7 @@ fn ImageBlock(id: Id, attachment: Id, caption: String) -> Element {
                 value: "{caption}",
                 oninput: move |e| {
                     let value = e.value();
-                    state.edit_block(id, |b| {
+                    state.type_in_block(id, |b| {
                         if let Content::Image { caption, .. } = &mut b.content {
                             *caption = value;
                         }
@@ -455,7 +460,7 @@ fn CodeBlock(id: Id, text: String) -> Element {
             value: "{text}",
             oninput: move |e| {
                 let text = e.value();
-                state.edit_block(id, |b| b.content = Content::Code { text });
+                state.type_in_block(id, |b| b.content = Content::Code { text });
             },
         }
     }

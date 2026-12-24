@@ -110,9 +110,12 @@ impl Store for FsStore {
                 self.written.set(filebox.id, page.id, md);
             }
         }
-        remove_others(&pages, &filebox.pages().map(|p| page_file(p.id)).collect())?;
+        remove_others(&pages, &filebox.pages().map(|p| page_file(p.id)).collect())
+    }
+
+    async fn remove_unused_attachments(&self, filebox: &Filebox) -> io::Result<()> {
         let used = filebox.attachments().iter().map(Id::to_string).collect();
-        remove_others(&dir.join(ATTACHMENTS_DIR), &used)
+        remove_others(&self.attachments_dir(filebox.id), &used)
     }
 
     async fn delete(&self, id: Id) -> io::Result<()> {

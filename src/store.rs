@@ -37,8 +37,12 @@ pub trait Store {
     async fn list(&self) -> io::Result<Vec<Summary>>;
     async fn load(&self, id: Id) -> io::Result<Filebox>;
     /// Saves the filebox, rewriting only pages that changed, and deletes the files of
-    /// pages and attachments it no longer has.
+    /// pages it no longer has. Attachments it no longer uses are kept, so undo can bring
+    /// their blocks back; see [`Store::remove_unused_attachments`].
     async fn save(&self, filebox: &Filebox) -> io::Result<()>;
+    /// Deletes the attachments the filebox does not use. Done when it is opened, before
+    /// it has any undo history.
+    async fn remove_unused_attachments(&self, filebox: &Filebox) -> io::Result<()>;
     async fn delete(&self, id: Id) -> io::Result<()>;
     /// Stores an attachment under an id chosen by the caller.
     async fn put_attachment(&self, filebox: Id, attachment: Id, bytes: &[u8]) -> io::Result<()>;

@@ -798,4 +798,54 @@ Success criteria:
       colors, with nothing cut off.
 - [x] Desktop check: Print opens the dialog; print to a printer and to PDF.
 - [x] Desktop and web builds succeed, and clippy is clean for both.
-- [ ] Manual, desktop and web: print your own pages.
+- [x] Manual, desktop and web: print your own pages.
+
+## Undo and menus
+
+### Phase 24 - Undo history, block delete warning, and menu order
+
+Status: APPROVED.
+
+Undo and Redo work on everything done to the open filebox, not just the text being
+typed: deleted, added, and moved blocks, pages, folders, and sections come back, as do
+renames, pastes, dropped files, and copies made within the filebox.
+
+- [x] History: each change to the open filebox is a step, kept in memory, up to 100
+      steps. Typing in one block is one step until you pause for a second or move to
+      another block. A new change after an undo drops the steps that were undone.
+- [x] Undo goes back one step and Redo forward one, showing the page the step changed,
+      so you see what came back. Each step is saved like any other edit.
+- [x] Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes (Cmd on a Mac), anywhere on the
+      page, including while typing in a block, table cell, caption, or code. Inside a
+      name box, the search box, and the Markdown view, they undo that box's text as now.
+- [x] Not in the history, as each has its own confirmation or is outside the filebox:
+      deleting, creating, or importing a whole filebox, switching fileboxes, and copies
+      sent to another filebox. Switching fileboxes starts a new history.
+- [x] Pictures come back with their blocks: attachments no longer used are kept on disk
+      until the filebox is next opened, then removed, instead of on every save.
+- [x] Deleting a block asks first, like deleting a page: "Delete this block?" with Delete
+      and Cancel. Escape or a click outside cancels.
+- [x] Menus, desktop: Filebox, Edit, View, Window. Edit has Undo and Redo, then Cut,
+      Copy, Paste, and Select All. Exit is the last Filebox item; it saves and closes the
+      app like closing the window. Window keeps Close and drops Quit.
+- [x] Menus, web: an Edit dropdown with Undo and Redo between Filebox and View.
+- [x] No new crates. README: one line on undo.
+
+Success criteria:
+- [x] Unit tests, history: steps undo and redo in order; typing in one block coalesces
+      into one step, and a pause or another block starts a new one; a change after undo
+      drops the redo steps; the history stops at 100 steps; undo with nothing to undo
+      changes nothing.
+- [x] Unit test, storage: saving keeps unused attachments; opening the filebox removes
+      them.
+- [x] Unit tests, menus: the desktop menu order is Filebox, Edit, View, Window, Help;
+      Exit ends the Filebox items; Window has no Quit; Edit starts with Undo and Redo.
+      (Checked by menu ids: Windows cannot read a menu's text back without a window.)
+- [x] SSR test: deleting a block shows the confirmation, and the block stays until Delete.
+- [x] Browser check: delete a block with a picture, a page, and a folder, then undo each
+      and redo it; type, undo, and redo text; reload after an undo, and the undone state
+      is what was saved.
+- [ ] Desktop check: the menu order, Exit saves and closes, Edit > Undo and Ctrl+Z bring
+      back a deleted block.
+- [x] Desktop and web builds succeed, and clippy is clean for both.
+- [ ] Manual, desktop and web: undo and redo your own changes.

@@ -12,7 +12,7 @@ pub async fn run<S: Store>(store: &S, reopened: &S) {
     save_then_load_round_trips(store).await;
     save_overwrites_previous_version(store).await;
     attachments_round_trip_byte_for_byte(store).await;
-    save_removes_unreferenced_attachments(store).await;
+    unused_attachments_stay_until_removed(store).await;
     list_returns_every_filebox_sorted_by_name(store).await;
     delete_removes_filebox(store).await;
     missing_items_are_errors(store).await;
@@ -73,7 +73,7 @@ async fn attachments_round_trip_byte_for_byte(store: &impl Store) {
     assert_eq!(store.get_attachment(fb.id, id).await.unwrap(), bytes);
 }
 
-async fn save_removes_unreferenced_attachments(store: &impl Store) {
+async fn unused_attachments_stay_until_removed(store: &impl Store) {
     let mut fb = filebox("Cleanup");
     let (kept, dropped) = (Uuid::new_v4(), Uuid::new_v4());
     store.put_attachment(fb.id, kept, b"keep").await.unwrap();
@@ -82,9 +82,13 @@ async fn save_removes_unreferenced_attachments(store: &impl Store) {
     store.save(&fb).await.unwrap();
     assert_eq!(store.get_attachment(fb.id, dropped).await.unwrap(), b"drop");
 
-    // Deleting the block frees its attachment on the next save.
+    // Deleting the block keeps its attachment through saves, so undo can bring it back.
     blocks(&mut fb).pop();
     store.save(&fb).await.unwrap();
+    assert_eq!(store.get_attachment(fb.id, dropped).await.unwrap(), b"drop");
+
+    // Opening the filebox later removes it.
+    store.remove_unused_attachments(&fb).await.unwrap();
     assert_eq!(store.get_attachment(fb.id, kept).await.unwrap(), b"keep");
     assert!(store.get_attachment(fb.id, dropped).await.is_err());
 }

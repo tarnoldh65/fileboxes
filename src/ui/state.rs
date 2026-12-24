@@ -14,6 +14,7 @@ use uuid::Uuid;
 use super::display::Mode;
 use crate::copy::{self, Place};
 use crate::documents;
+use crate::history::History;
 use crate::model::{
     Block, Content, Filebox, Folder, Id, Item, Name, Page, Section, find_mut, move_by, remove,
 };
@@ -124,6 +125,13 @@ pub struct AppState {
     /// Pages show their Markdown source instead of the block editor.
     pub markdown: Signal<bool>,
     pub mode: Signal<Mode>,
+    /// Snapshots of the open filebox, and the page shown, for undo and redo.
+    pub history: Signal<History<(Filebox, Selection)>>,
+    /// Counts undos and redos; the page is drawn afresh after each, so its text boxes
+    /// show the restored text.
+    pub restored: Signal<u32>,
+    /// The block waiting for its deletion to be confirmed.
+    pub deleting_block: Signal<Option<Id>>,
 }
 
 fn name(s: &str) -> Name {
@@ -146,6 +154,9 @@ impl AppState {
             saving: Signal::new(HashSet::new()),
             markdown: Signal::new(false),
             mode: Signal::new(Mode::System),
+            history: Signal::new(History::default()),
+            restored: Signal::new(0),
+            deleting_block: Signal::new(None),
         }
     }
 
@@ -183,9 +194,10 @@ impl AppState {
         change(sel);
     }
 
-    /// Shows a filebox, or none.
+    /// Shows a filebox, or none, with a new history.
     fn show(&mut self, filebox: Option<Filebox>) {
         self.picked.set(Vec::new());
+        self.history.set(History::default());
         self.filebox.set(filebox);
     }
 
@@ -242,9 +254,79 @@ impl AppState {
     }
 
     fn edit(&mut self, change: impl FnOnce(&mut Filebox)) {
-        if let Some(fb) = self.filebox.write().as_mut() {
-            change(fb);
+        self.change(None, change);
+    }
+
+    /// Changes the open filebox and records the step in the history. `typing` names the
+    /// block or page typed in, so typing there without a pause is one step.
+    fn change(&mut self, typing: Option<Id>, change: impl FnOnce(&mut Filebox)) {
+        let selection = self.current();
+        let mut filebox = self.filebox.write();
+        let Some(fb) = filebox.as_mut() else {
+            return;
+        };
+        let before = fb.clone();
+        change(fb);
+        if *fb != before {
+            self.history
+                .write()
+                .record((before, selection), typing, now_ms());
         }
+    }
+
+    /// Typing in a block: text, a table cell, a caption, or code.
+    pub fn type_in_block(&mut self, id: Id, change: impl FnOnce(&mut Block)) {
+        let Some(page) = self.current().page else {
+            return;
+        };
+        self.change(Some(id), |fb| {
+            if let Ok(block) = find_mut(
+                &mut fb.page_mut(page).expect("current page exists").blocks,
+                id,
+            ) {
+                change(block);
+            }
+        });
+    }
+
+    /// Typing in the page's Markdown.
+    pub fn type_in_page(&mut self, change: impl FnOnce(&mut Page)) {
+        let Some(page) = self.current().page else {
+            return;
+        };
+        self.change(Some(page), |fb| {
+            change(fb.page_mut(page).expect("current page exists"))
+        });
+    }
+
+    pub fn undo(&mut self) {
+        self.restore(true);
+    }
+
+    pub fn redo(&mut self) {
+        self.restore(false);
+    }
+
+    /// Goes back (or forward) one step, showing the page that was shown then.
+    fn restore(&mut self, back: bool) {
+        let Some(fb) = self.filebox.peek().clone() else {
+            return;
+        };
+        let current = (fb, self.current());
+        let step = match back {
+            true => self.history.write().undo(current),
+            false => self.history.write().redo(current),
+        };
+        let Some((fb, selection)) = step else {
+            return;
+        };
+        self.picked.set(Vec::new());
+        self.renaming.set(None);
+        self.deleting.set(None);
+        self.deleting_block.set(None);
+        self.selections.write().insert(fb.id, selection);
+        self.filebox.set(Some(fb));
+        self.restored += 1;
     }
 
     pub fn report<T>(&mut self, result: io::Result<T>) -> Option<T> {
@@ -303,6 +385,8 @@ impl AppState {
         self.flush().await;
         let store = self.store.peek().clone();
         if let Some(fb) = self.report(store.load(id).await) {
+            // Before there is any history that could bring their blocks back.
+            self.report(store.remove_unused_attachments(&fb).await);
             self.renaming.set(None);
             self.show(Some(fb));
         }
@@ -581,6 +665,7 @@ impl AppState {
     }
 
     pub fn delete_block(&mut self, id: Id) {
+        self.deleting_block.set(None);
         self.edit_page(|p| _ = remove(&mut p.blocks, id));
     }
 
@@ -772,6 +857,16 @@ fn left_out(count: usize, file: &str) -> String {
         1 => format!("1 picture in {file} could not be shown and was left out."),
         n => format!("{n} pictures in {file} could not be shown and were left out."),
     }
+}
+
+/// Milliseconds since 1970, for telling a pause in typing.
+fn now_ms() -> u64 {
+    #[cfg(target_arch = "wasm32")]
+    return js_sys::Date::now() as u64;
+    #[cfg(not(target_arch = "wasm32"))]
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 /// Says how many pasted pictures became links.
