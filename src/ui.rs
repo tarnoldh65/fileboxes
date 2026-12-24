@@ -594,6 +594,17 @@ mod tests {
     }
 
     #[test]
+    fn page_has_a_print_button_next_to_markdown() {
+        let html = render(sample(), Selection::default());
+        assert!(
+            html.contains(
+                ">Markdown</button><button title=\"Print the page, or save it as a PDF\">Print</button>"
+            ),
+            "{html}"
+        );
+    }
+
+    #[test]
     fn markdown_mode_shows_the_source_instead_of_the_blocks() {
         let mut fb = sample();
         fb.sections[0].folders[0].pages[0].blocks = vec![Block::new(Content::Text {

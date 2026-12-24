@@ -726,6 +726,17 @@ impl AppState {
         self.saving.write().retain(|id| !ids.contains(id));
     }
 
+    /// Opens the print dialog for the open page, showing the page itself first if its
+    /// Markdown is shown. The dialog prints, or saves a PDF.
+    pub fn print(&mut self) {
+        if self.filebox.peek().is_none() || self.current().page.is_none() {
+            return;
+        }
+        self.markdown.set(false);
+        // Printing waits for the page to be drawn.
+        document::eval("setTimeout(() => window.print(), 100);");
+    }
+
     pub async fn get_attachment(mut self, attachment: Id) -> Option<Vec<u8>> {
         let fb = self.filebox.peek().as_ref().map(|fb| fb.id)?;
         let store = self.store.peek().clone();

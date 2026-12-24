@@ -13,6 +13,7 @@ pub enum Action {
     Import,
     ImportFolder,
     Export,
+    Print,
     Delete,
     #[cfg(not(target_arch = "wasm32"))]
     StorageFolder,
@@ -25,6 +26,7 @@ pub const ITEMS: &[(&str, Action)] = &[
     ("Import...", Action::Import),
     ("Import OneNote Folder...", Action::ImportFolder),
     ("Export", Action::Export),
+    ("Print Page...", Action::Print),
     ("Delete", Action::Delete),
     #[cfg(not(target_arch = "wasm32"))]
     ("Storage Folder...", Action::StorageFolder),
@@ -39,6 +41,7 @@ pub fn run(mut state: AppState, action: Action) {
         // Rename and Delete need an open filebox.
         Action::Rename | Action::Delete => {}
         Action::Export => _ = spawn(state.export_filebox()),
+        Action::Print => state.print(),
         #[cfg(not(target_arch = "wasm32"))]
         Action::Import => _ = spawn(state.import_filebox()),
         #[cfg(not(target_arch = "wasm32"))]
@@ -76,9 +79,11 @@ pub fn menu_bar() -> dioxus::desktop::muda::Menu {
     use dioxus::desktop::muda::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 
     let filebox = Submenu::new("Filebox", true);
-    for (label, _) in ITEMS {
+    for (label, action) in ITEMS {
+        let shortcut =
+            (*action == Action::Print).then(|| "CmdOrCtrl+P".parse().expect("shortcut parses"));
         filebox
-            .append(&MenuItem::with_id(*label, label, true, None))
+            .append(&MenuItem::with_id(*label, label, true, shortcut))
             .expect("menu items can be added");
     }
     let view = Submenu::new("View", true);
@@ -275,6 +280,7 @@ mod tests {
                 ("Import...", Action::Import),
                 ("Import OneNote Folder...", Action::ImportFolder),
                 ("Export", Action::Export),
+                ("Print Page...", Action::Print),
                 ("Delete", Action::Delete),
                 ("Storage Folder...", Action::StorageFolder),
             ]
