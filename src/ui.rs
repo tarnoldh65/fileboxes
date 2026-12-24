@@ -21,6 +21,7 @@ pub fn App() -> Element {
     state::use_autosave(state);
     state::use_remember_last(state);
     paste::use_paste(state);
+    use_undo_keys(state);
     use_future(move || state.start());
     display::use_display(state);
     #[cfg(feature = "desktop")]
@@ -66,6 +67,7 @@ fn Shell() -> Element {
     rsx! {
         header { class: "topbar",
             menu::FileboxMenu {}
+            menu::EditMenu {}
             menu::ViewMenu {}
             FileboxPicker {}
             nav { class: "sections",
@@ -148,7 +150,7 @@ fn Shell() -> Element {
                 },
                 if let (Some(fb), Some(page)) = (filebox.as_ref(), page) {
                     // Copies of a filebox have the same page ids.
-                    blocks::PageView { key: "{fb.id}{page.id}", page: page.clone() }
+                    blocks::PageView { key: "{fb.id}{page.id}{state.restored}", page: page.clone() }
                 } else if filebox.is_none() {
                     p { class: "hint", "Choose New in the Filebox menu to get started." }
                 }
@@ -156,6 +158,7 @@ fn Shell() -> Element {
         }
         ContextMenu {}
         ConfirmDelete {}
+        ConfirmDeleteBlock {}
         copy::CopyDialog {}
     }
 }
@@ -375,6 +378,57 @@ fn ConfirmDelete() -> Element {
             button { onclick: move |_| state.deleting.set(None), "Cancel" }
         }
     }
+}
+
+/// Asks before a block is deleted.
+#[component]
+fn ConfirmDeleteBlock() -> Element {
+    let mut state = use_context::<AppState>();
+    let Some(id) = *state.deleting_block.read() else {
+        return rsx! {};
+    };
+    rsx! {
+        div { class: "overlay dim", onclick: move |_| state.deleting_block.set(None) }
+        div {
+            class: "dialog",
+            tabindex: "-1",
+            onmounted: move |e| async move {
+                _ = e.set_focus(true).await;
+            },
+            onkeydown: move |e| {
+                if e.key() == Key::Escape {
+                    state.deleting_block.set(None);
+                }
+            },
+            p { "Delete this block?" }
+            button { class: "danger", onclick: move |_| state.delete_block(id), "Delete" }
+            button { onclick: move |_| state.deleting_block.set(None), "Cancel" }
+        }
+    }
+}
+
+/// Ctrl+Z undoes and Ctrl+Y or Ctrl+Shift+Z redoes (Cmd on a Mac), except in boxes
+/// whose own text they undo: names, search, and the Markdown view.
+const UNDO_KEYS: &str = r#"
+document.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const key = e.key.toLowerCase();
+    const redo = key === 'y' || (key === 'z' && e.shiftKey);
+    if (key !== 'z' && !redo) return;
+    if (e.target instanceof Element && e.target.closest('.rename, .search, .markdown')) return;
+    e.preventDefault();
+    dioxus.send(redo);
+}, true);
+await new Promise(() => {});
+"#;
+
+fn use_undo_keys(mut state: AppState) {
+    use_future(move || async move {
+        let mut keys = document::eval(UNDO_KEYS);
+        while let Ok(redo) = keys.recv::<bool>().await {
+            if redo { state.redo() } else { state.undo() }
+        }
+    });
 }
 
 #[cfg(test)]
@@ -782,5 +836,50 @@ mod tests {
             Vec::new(),
         );
         assert!(!html.contains("disabled"));
+    }
+
+    #[test]
+    fn deleting_a_block_asks_first() {
+        let mut fb = sample();
+        let block = Block::new(Content::Text {
+            html: "<p>Keep me</p>".into(),
+        });
+        let id = block.id;
+        fb.sections[0].folders[0].pages[0].blocks = vec![block];
+
+        #[allow(non_snake_case)]
+        fn Asking(props: AskingProps) -> Element {
+            use_context_provider(|| {
+                let state = AppState::new(FsStore::open(std::env::temp_dir()).unwrap());
+                let (mut filebox, mut deleting) = (state.filebox, state.deleting_block);
+                filebox.set(Some(props.filebox.clone()));
+                deleting.set(Some(props.block));
+                state
+            });
+            rsx! { Shell {} }
+        }
+        #[derive(Props, Clone, PartialEq)]
+        struct AskingProps {
+            filebox: Filebox,
+            block: uuid::Uuid,
+        }
+        let mut dom = VirtualDom::new_with_props(
+            Asking,
+            AskingProps {
+                filebox: fb,
+                block: id,
+            },
+        );
+        dom.rebuild_in_place();
+        let html = dioxus_ssr::render(&dom);
+        assert_in_order(
+            &html,
+            &[
+                "Keep me",
+                "Delete this block?",
+                "class=\"danger\">Delete<",
+                ">Cancel<",
+            ],
+        );
     }
 }

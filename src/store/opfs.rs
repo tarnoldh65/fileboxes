@@ -172,7 +172,10 @@ impl Store for OpfsStore {
                 self.written.set(filebox.id, page.id, md);
             }
         }
-        remove_others(&pages, &filebox.pages().map(|p| page_file(p.id)).collect()).await?;
+        remove_others(&pages, &filebox.pages().map(|p| page_file(p.id)).collect()).await
+    }
+
+    async fn remove_unused_attachments(&self, filebox: &Filebox) -> io::Result<()> {
         let attachments = self.attachments_dir(filebox.id, true).await?;
         let used = filebox.attachments().iter().map(Id::to_string).collect();
         remove_others(&attachments, &used).await

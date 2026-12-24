@@ -1,6 +1,7 @@
 pub mod archive;
 pub mod copy;
 pub mod documents;
+pub mod history;
 pub mod markdown;
 pub mod model;
 pub mod onenote;
