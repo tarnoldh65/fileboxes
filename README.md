@@ -8,6 +8,7 @@ Organize notes into fileboxes, sections, folders, and pages. Runs on desktop and
 - Web: the browser's private storage for the site.
 - Drop a Word, OpenDocument, Excel, CSV, or PDF file (`.docx`, `.odt`, `.xlsx`, `.ods`, `.csv`, `.pdf`) onto a page to turn its text, tables, and pictures into blocks. Google Docs and Sheets work once downloaded in one of those formats.
 - Paste from a web page, Word, or Google Docs to turn it into blocks: text at the cursor, and tables, code, and pictures as new blocks. The desktop app downloads pasted pictures; the web app can only download them from sites that allow it, and other pictures become links.
+- Print a page, or save it as a PDF, with the Print button on the page, Filebox > Print Page..., or Ctrl+P.
 - Each page is a Markdown file in `<filebox>/pages/`. The Markdown button on a page edits that source in the app.
 - Move fileboxes between devices with Export and Import in the Filebox menu (`.filebox` files).
 - Import also reads OneNote notebooks (`.onepkg`, from OneNote: File > Export > Notebook > OneNote Package) and sections (`.one`) as new fileboxes. Import OneNote Folder reads a notebook that OneNote desktop keeps open on this computer (the folder holding `Open Notebook.onetoc2`).

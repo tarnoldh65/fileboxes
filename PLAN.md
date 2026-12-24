@@ -761,3 +761,41 @@ Success criteria:
 - [x] Desktop check: paste part of a real web page, and something copied from Word.
 - [x] Desktop and web builds succeed, and clippy is clean for both.
 - [x] Manual, desktop and web: paste from your own web pages and documents.
+
+## Printing
+
+### Phase 23 - Print a page or save it as PDF
+
+Status: APPROVED.
+
+Print the open page, or save it as a PDF file, from the system's print dialog. The
+dialog lists the printers and a PDF choice ("Save as PDF" or "Microsoft Print to PDF"),
+so one Print command covers both. The desktop window and the browser both use the same
+print dialog, so desktop and web work the same way.
+
+- [x] A Print button next to the Markdown button on the page, and Print Page... in the
+      Filebox menu (the native menu on desktop, the dropdown on the web). Ctrl+P (Cmd+P
+      on a Mac) prints the same way.
+- [x] Printing is only the page: its title, then its blocks, laid out as on screen
+      (half-width blocks side by side). The top bar, the folder and page columns, the
+      toolbar, block and table buttons, and the Markdown and Print buttons are left out.
+- [x] Always light: dark text on white, even in dark mode. Colored text and highlights
+      print in their saved colors.
+- [x] Long pages run over several sheets. A picture, a table row, or a short block is
+      not split across two sheets where it fits on one.
+- [x] Code blocks wrap long lines and print in full. Captions print as plain text; empty
+      captions are left out.
+- [x] If the Markdown view is on, printing switches back to the page first, so the
+      formatted page is printed.
+- [x] No new crates: the layout is a print stylesheet, and Print opens the dialog.
+- [x] README: one line on printing.
+
+Success criteria:
+- [x] Unit test: Print Page... is in the Filebox menu and runs the print action.
+- [x] SSR test: the page has a Print button next to the Markdown button.
+- [x] Browser check: print a page with text, a table, a picture, half-width blocks, and a
+      long code line to PDF, in light and dark mode; the PDF has only the page, in light
+      colors, with nothing cut off.
+- [x] Desktop check: Print opens the dialog; print to a printer and to PDF.
+- [x] Desktop and web builds succeed, and clippy is clean for both.
+- [ ] Manual, desktop and web: print your own pages.

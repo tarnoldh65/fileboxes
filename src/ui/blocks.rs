@@ -22,6 +22,11 @@ pub fn PageView(page: Page) -> Element {
                 onclick: move |_| state.markdown.toggle(),
                 "Markdown"
             }
+            button {
+                title: "Print the page, or save it as a PDF",
+                onclick: move |_| state.print(),
+                "Print"
+            }
         }
         if markdown() {
             MarkdownSource { blocks: page.blocks }
