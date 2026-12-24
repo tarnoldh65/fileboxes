@@ -18,6 +18,7 @@ use crate::model::{
     Block, Content, Filebox, Folder, Id, Item, Name, Page, Section, find_mut, move_by, remove,
 };
 use crate::onenote;
+use crate::paste::{self, Piece};
 use crate::search::{self, Hit};
 use crate::store::{Store, Summary};
 
@@ -622,9 +623,6 @@ impl AppState {
     /// Adds the contents of dropped files to the end of the page, one file after another.
     /// Blocks go in before their pictures are stored, as in [`Self::add_attachment`].
     pub async fn drop_files(mut self, files: Vec<FileData>) {
-        let Some(fb) = self.filebox.peek().as_ref().map(|fb| fb.id) else {
-            return;
-        };
         for file in files {
             let name = file.name();
             let Some(bytes) = self.report(
@@ -640,15 +638,92 @@ impl AppState {
             if dropped.skipped > 0 {
                 self.error.set(Some(left_out(dropped.skipped, &name)));
             }
-            let ids: Vec<Id> = dropped.attachments.iter().map(|(id, _)| *id).collect();
-            self.saving.write().extend(ids.iter().copied());
-            self.edit_page(|p| p.blocks.extend(dropped.blocks));
-            let store = self.store.peek().clone();
-            for (id, bytes) in &dropped.attachments {
-                self.report(store.put_attachment(fb, *id, bytes).await);
-            }
-            self.saving.write().retain(|id| !ids.contains(id));
+            self.insert_blocks(None, dropped.blocks, dropped.attachments)
+                .await;
         }
+    }
+
+    /// Adds pasted HTML to the page. Text alone goes in at the cursor when `at_cursor`;
+    /// anything else becomes blocks after the block `after`, or at the end of the page.
+    pub async fn paste(mut self, html: String, after: Option<Id>, at_cursor: bool) {
+        let pieces = paste::convert(&html);
+        if at_cursor && let Some(text) = paste::only_text(&pieces) {
+            let text = serde_json::to_string(text).expect("strings serialize");
+            // A range, not `insertHTML`, which would copy the text color into the HTML.
+            document::eval(&format!(
+                "const range = getSelection().getRangeAt(0); \
+                 const at = range.startContainer; \
+                 const editable = (at.nodeType === 1 ? at : at.parentElement) \
+                     .closest('[contenteditable]'); \
+                 range.deleteContents(); \
+                 const pasted = range.createContextualFragment({text}); \
+                 const last = pasted.lastChild; \
+                 range.insertNode(pasted); \
+                 range.setStartAfter(last); \
+                 range.collapse(true); \
+                 getSelection().removeAllRanges(); \
+                 getSelection().addRange(range); \
+                 editable.dispatchEvent(new Event('input', {{ bubbles: true }}));"
+            ));
+            return;
+        }
+        let mut blocks = Vec::new();
+        let mut attachments = Vec::new();
+        let mut links = 0;
+        for piece in pieces {
+            let content = match piece {
+                Piece::Block(content) => content,
+                Piece::Picture { url, caption } => {
+                    let bytes = super::paste::picture(&url).await;
+                    match bytes.filter(|b| documents::picture_type(b).is_some()) {
+                        Some(bytes) => {
+                            let attachment = Uuid::new_v4();
+                            attachments.push((attachment, bytes));
+                            Content::Image {
+                                attachment,
+                                caption,
+                            }
+                        }
+                        None => {
+                            links += 1;
+                            paste::link(&url, &caption)
+                        }
+                    }
+                }
+            };
+            blocks.push(Block::new(content));
+        }
+        if links > 0 {
+            self.error.set(Some(became_links(links)));
+        }
+        self.insert_blocks(after, blocks, attachments).await;
+    }
+
+    /// Adds blocks after the block `after`, or at the end of the page, then stores their
+    /// attachments. The blocks go in first so autosave never deletes a new attachment as
+    /// unused; their image blocks wait for it, as in [`Self::add_attachment`].
+    async fn insert_blocks(
+        mut self,
+        after: Option<Id>,
+        blocks: Vec<Block>,
+        attachments: Vec<(Id, Vec<u8>)>,
+    ) {
+        let Some(fb) = self.filebox.peek().as_ref().map(|fb| fb.id) else {
+            return;
+        };
+        let ids: Vec<Id> = attachments.iter().map(|(id, _)| *id).collect();
+        self.saving.write().extend(ids.iter().copied());
+        self.edit_page(|p| {
+            let at = after
+                .and_then(|id| p.blocks.iter().position(|b| b.id == id))
+                .map_or(p.blocks.len(), |i| i + 1);
+            p.blocks.splice(at..at, blocks);
+        });
+        let store = self.store.peek().clone();
+        for (id, bytes) in &attachments {
+            self.report(store.put_attachment(fb, *id, bytes).await);
+        }
+        self.saving.write().retain(|id| !ids.contains(id));
     }
 
     pub async fn get_attachment(mut self, attachment: Id) -> Option<Vec<u8>> {
@@ -685,6 +760,14 @@ fn left_out(count: usize, file: &str) -> String {
     match count {
         1 => format!("1 picture in {file} could not be shown and was left out."),
         n => format!("{n} pictures in {file} could not be shown and were left out."),
+    }
+}
+
+/// Says how many pasted pictures became links.
+fn became_links(count: usize) -> String {
+    match count {
+        1 => "1 pasted picture could not be had and became a link.".into(),
+        n => format!("{n} pasted pictures could not be had and became links."),
     }
 }
 

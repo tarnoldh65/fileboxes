@@ -3,6 +3,7 @@ mod copy;
 pub mod display;
 mod files;
 pub mod menu;
+mod paste;
 mod search;
 mod state;
 
@@ -19,6 +20,7 @@ pub fn App() -> Element {
     let state = use_context_provider(|| AppState::new(state::open_store()));
     state::use_autosave(state);
     state::use_remember_last(state);
+    paste::use_paste(state);
     use_future(move || state.start());
     display::use_display(state);
     #[cfg(feature = "desktop")]

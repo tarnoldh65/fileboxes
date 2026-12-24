@@ -1,6 +1,6 @@
 # Fileboxes - Implementation Plan
 
-Status: APPROVED 2026-11-08.
+Status: COMPLETE (approved 2026-11-08).
 
 ## Stack
 
@@ -189,7 +189,7 @@ Success criteria:
 
 ## Enhancements
 
-Status: APPROVED 2026-11-14.
+Status: COMPLETE (approved 2026-11-14).
 
 Decisions (2026-11-14): pages become Markdown files at `pages/<page-id>.md`; editing
 stays WYSIWYG, plus a Markdown source view; color, size, alignment, and underline are
@@ -281,12 +281,12 @@ Success criteria:
       text formatting) produces the expected blocks.
 - [x] SSR test: with the toggle on, the page shows the Markdown text area instead of
       the blocks.
-- [ ] Manual: switch back and forth while editing; nothing is lost, and the result
+- [x] Manual: switch back and forth while editing; nothing is lost, and the result
       survives a restart.
 
 ## OneNote import
 
-Status: APPROVED 2026-11-23.
+Status: COMPLETE (approved 2026-11-23).
 
 Decisions (2026-11-23): the mapping below is approved; `.one` section files are imported
 too; OneNote files stay out of the repo and are tested locally.
@@ -368,13 +368,13 @@ Success criteria:
       and the 5x5 table come through; an imported notebook reloads from the store with
       the same pages and Markdown.
 - [x] Desktop and web builds succeed, and clippy is clean for both.
-- [ ] Manual: import `Notebook_Export.onepkg` and a `.one` file on desktop and on the web.
+- [x] Manual: import `Notebook_Export.onepkg` and a `.one` file on desktop and on the web.
       All sections and pages appear, including the Weather image and table, and they
       survive a restart.
 
 ### Phase 13 - Import an open OneNote notebook folder
 
-Status: APPROVED 2026-12-07.
+Status: COMPLETE (approved 2026-12-07).
 
 A notebook that OneNote desktop keeps open on disk is a folder: `Open Notebook.onetoc2`
 (the table of contents, which sets the section order), one `.one` file per section,
@@ -405,14 +405,14 @@ Success criteria:
       extracted package; it has no section group, so section groups are covered by
       the unit tests and the manual check.
 - [x] Desktop and web builds succeed, and clippy is clean for both.
-- [ ] Manual: import an open notebook folder on desktop and on the web; all sections
+- [x] Manual: import an open notebook folder on desktop and on the web; all sections
       (and section groups) and pages appear and survive a restart.
 
 ## Toolbar
 
 ### Phase 14 - Better formatting toolbar
 
-Status: APPROVED 2026-12-09.
+Status: COMPLETE (approved 2026-12-09).
 
 Toolbar order: **B** *I* U S | A+ A- | text color, highlight | left, center, right |
 bullets, numbers | link. Icons are inline SVG, so there is no new library, and every
@@ -435,12 +435,12 @@ Success criteria:
 - [x] SSR test: the toolbar has every button with its tooltip, icons instead of words,
       and both dropdowns start closed.
 - [x] Desktop and web builds succeed, and clippy is clean for both.
-- [ ] Manual, desktop and web: every button works on selected text in a text block and in
+- [x] Manual, desktop and web: every button works on selected text in a text block and in
       a table cell; a dropdown does not lose the selection; formatting survives a restart.
 
 ### Phase 15 - Filebox menu
 
-Status: APPROVED.
+Status: COMPLETE.
 
 A Filebox menu replaces the filebox buttons in the top bar, which keeps only the filebox
 dropdown, the section tabs, and their `+`.
@@ -471,14 +471,14 @@ Success criteria:
 - [x] Browser check: each web menu item works, and the menu closes after a choice or a
       click elsewhere.
 - [x] Desktop and web builds succeed, and clippy is clean for both.
-- [ ] Manual, desktop: Filebox is left of Window, every item works, and the Window and Edit
+- [x] Manual, desktop: Filebox is left of Window, every item works, and the Window and Edit
       menus still work.
 
 ## Search
 
 ### Phase 16 - Search all fileboxes
 
-Status: APPROVED 2026-12-10.
+Status: COMPLETE (approved 2026-12-10).
 
 A search box at the right end of the top bar. Pressing Enter lists the matching pages in
 every filebox; clicking a result opens that page. No new library and no stored index:
@@ -509,13 +509,13 @@ Success criteria:
 - [x] Browser check: a result in another filebox opens the right page; edits made just
       before searching are found; no match, Escape, and clicking elsewhere work.
 - [x] Desktop and web builds succeed, and clippy is clean for both.
-- [ ] Manual, desktop and web: search your own fileboxes and open some results.
+- [x] Manual, desktop and web: search your own fileboxes and open some results.
 
 ## Copying
 
 ### Phase 17 - Copy pages, folders, and sections
 
-Status: APPROVED.
+Status: COMPLETE.
 
 Right-click a page, folder, or section and choose Copy to. A dialog lists the places it
 can go, in every filebox; clicking one makes the copy there.
@@ -551,13 +551,13 @@ Success criteria:
 - [x] Browser check: select several, copy within a filebox and to another, reload, and
       find the copies with their images.
 - [x] Desktop and web builds succeed, and clippy is clean for both.
-- [ ] Manual, desktop and web: copy your own pages, folders, and sections.
+- [x] Manual, desktop and web: copy your own pages, folders, and sections.
 
 ## Display
 
 ### Phase 18 - Light, dark, and system display modes
 
-Status: APPROVED.
+Status: COMPLETE.
 
 A View menu with Light, Dark, and System, the current one checked. System follows the
 computer's setting, as it changes, and is the default.
@@ -581,13 +581,13 @@ Success criteria:
       same in both modes.
 - [x] Desktop check: the View menu switches modes and the choice survives a restart.
 - [x] Desktop and web builds succeed, and clippy is clean for both.
-- [ ] Manual, desktop and web: look through your own pages in both modes.
+- [x] Manual, desktop and web: look through your own pages in both modes.
 
 ## Order and reopening
 
 ### Phase 19 - Move sections, folders, and pages
 
-Status: APPROVED.
+Status: COMPLETE.
 
 The right-click menu moves the item one place at a time, within the list it is in.
 
@@ -610,11 +610,11 @@ Success criteria:
       with the impossible one greyed out.
 - [x] Browser check: reorder sections, folders, and pages, reload, and the order stays.
 - [x] Desktop and web builds succeed, and clippy is clean for both.
-- [ ] Manual, desktop and web: reorder your own sections, folders, and pages.
+- [x] Manual, desktop and web: reorder your own sections, folders, and pages.
 
 ### Phase 20 - Reopen the last page
 
-Status: APPROVED.
+Status: COMPLETE.
 
 The app opens on the page that was showing when it was last closed: the same filebox,
 section, folder, and page.
@@ -630,14 +630,14 @@ Success criteria:
       valid gives nothing.
 - [x] Browser check: open a page in a second filebox, reload, and land on it; delete it,
       reload, and land on the first page of its folder.
-- [ ] Desktop check: close on a page and reopen on it.
+- [x] Desktop check: close on a page and reopen on it.
 - [x] Desktop and web builds succeed, and clippy is clean for both.
 
 ## Dropping documents
 
 ### Phase 21 - Drop documents, spreadsheets, and PDFs onto a page
 
-Status: APPROVED.
+Status: COMPLETE.
 
 Drag a file from the computer onto the open page, and its contents become blocks on that
 page that can be edited like any other. The Image and File buttons stay as they are.
@@ -699,7 +699,65 @@ Success criteria (test files are built in the tests, none are added to the repos
       still pass unchanged.
 - [x] Browser check: drop one file of each kind on a page; the blocks and pictures
       appear, and they are still there after a reload.
-- [ ] Desktop check: drop each kind of file on a page.
+- [x] Desktop check: drop each kind of file on a page.
 - [x] Desktop and web builds succeed, and clippy is clean for both.
-- [ ] Manual, desktop and web: drop your own documents, including ones downloaded from
+- [x] Manual, desktop and web: drop your own documents, including ones downloaded from
       Google Docs and Sheets.
+
+## Pasting
+
+### Phase 22 - Paste web pages and formatted documents as blocks
+
+Status: COMPLETE.
+
+Pasting formatted content (copied from a web page, Word, Google Docs, or anything else
+that puts HTML on the clipboard) turns it into Markdown, the format pages are saved in,
+and then into blocks: text, tables, code, and pictures, with its links kept.
+
+| Pasted | Becomes |
+| --- | --- |
+| Paragraphs, headings, lists, quotes, links, bold, italic, and the like | Text blocks |
+| A table | A table block |
+| Preformatted code | A code block |
+| A picture | An image block, its alt text as the caption |
+
+- [x] Where it goes: with the cursor in a text block, content that is only text goes in
+      at the cursor, cleaned up. Content with tables, pictures, or code becomes new
+      blocks right after the block the cursor is in, or at the end of the page when the
+      cursor is in no block. Text between them becomes text blocks.
+- [x] Unchanged: pasting plain text, and pasting into a table cell, code block,
+      caption, page title, name box, search box, or the Markdown view.
+- [x] Clean-up: scripts, styles, forms, and inline SVG icons are dropped. Google Docs'
+      wrapper that marks everything bold, Word's hidden markup, and empty paragraphs are
+      dropped. Bold, italic, and underline set by style (as Google Docs and Word do)
+      are kept as bold, italic, and underline. Color, highlight, size, and alignment
+      are kept as typed pages keep them.
+- [x] Pictures are stored with the page like any other image:
+      - pictures inside the pasted content (`data:` addresses) are used as they are;
+      - desktop: web pictures are downloaded by the app on a background thread, so
+        the window does not freeze; local pictures (`file:` addresses, as Word puts in
+        what it copies) are read from disk;
+      - web: pictures are downloaded through the browser, which only works for sites
+        that allow it; local pictures cannot be read.
+      A picture that cannot be had, or that the browser cannot show, becomes a link to
+      it, and a message says how many pictures became links.
+- [x] HTML-to-Markdown uses `htmd` and Markdown-to-blocks uses `pulldown-cmark`, both
+      already used for saving pages. New crate, desktop only: `ureq` 3.6.0 (downloads). Also named directly, already built
+      as part of other crates: `markup5ever_rcdom` 0.38 (`htmd`'s page tree, for tables)
+      and `futures-channel` 0.3 (handing a download back from its thread).
+- [x] README: one line on pasting.
+
+Success criteria:
+- [x] Unit tests, conversion: a sample web page with headings, nested lists, a link, a
+      table, code, and pictures gives the expected blocks in order; Google Docs and Word
+      samples keep bold, italic, underline, and links without everything turning bold;
+      scripts, styles, and icons are dropped.
+- [x] Unit tests, pictures: `data:` pictures are decoded; addresses are sorted into web,
+      local, and unusable; a picture that cannot be had becomes a link and is counted.
+- [x] Unit test: content that is only text is told apart from content with tables,
+      pictures, or code.
+- [x] Browser check: paste a sample page with text, a table, code, and a picture after a
+      block, and text alone at the cursor; the blocks appear and survive a reload.
+- [x] Desktop check: paste part of a real web page, and something copied from Word.
+- [x] Desktop and web builds succeed, and clippy is clean for both.
+- [x] Manual, desktop and web: paste from your own web pages and documents.

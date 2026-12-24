@@ -4,6 +4,7 @@ pub mod documents;
 pub mod markdown;
 pub mod model;
 pub mod onenote;
+pub mod paste;
 pub mod rich;
 pub mod sanitize;
 pub mod search;

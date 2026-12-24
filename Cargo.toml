@@ -1,6 +1,6 @@
 [package]
 name = "fileboxes"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2024"
 license = "AGPL-3.0-only"
 
@@ -13,6 +13,7 @@ dioxus = "0.7.10"
 futures-timer = "3.0.4"
 htmd = { version = "0.5.6", default-features = false }
 lopdf = { version = "0.42", default-features = false }
+markup5ever_rcdom = "0.38"
 onenote_parser = { version = "2.1.0", default-features = false, features = ["onepkg"] }
 pdf-extract = "0.12.1"
 png = "0.18.1"
@@ -26,9 +27,11 @@ zip = { version = "9.4.2", default-features = false, features = ["deflate-flate2
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 dirs = "7.0.0"
+futures-channel = "0.3"
 open = "5.4.5"
 pollster = "1.0.1"
 rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
+ureq = "3.6.0"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 futures-timer = { version = "3.0.4", features = ["wasm-bindgen"] }

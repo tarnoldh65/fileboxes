@@ -176,7 +176,7 @@ fn single(events: &[Event]) -> bool {
     false
 }
 
-fn text_of(events: &[Event]) -> String {
+pub(crate) fn text_of(events: &[Event]) -> String {
     events
         .iter()
         .filter_map(|e| match e {
@@ -190,7 +190,7 @@ fn attachment_id(url: &str) -> Option<Id> {
     url.strip_prefix(ATTACHMENTS)?.parse().ok()
 }
 
-fn parse_table(events: &[Event]) -> Table {
+pub(crate) fn parse_table(events: &[Event]) -> Table {
     let mut cells: Vec<Vec<String>> = Vec::new();
     let mut cell: Option<Vec<Event>> = None;
     for event in events {
